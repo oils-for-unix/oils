@@ -244,12 +244,14 @@ def Interactive(
                 # done
                 display.EraseLines()
                 print(e.UserErrorString())
+                c_parser.line_reader.DiscardPendingInput()
                 quit = True
             except error.Parse as e:
                 display.EraseLines()
                 errfmt.PrettyPrintError(e)
                 status = 2
                 cmd_ev.mem.SetLastStatus(status)
+                c_parser.line_reader.DiscardPendingInput()
                 quit = True
             except KeyboardInterrupt:  # thrown by InteractiveLineReader._GetLine()
                 # TODO: We probably want to change terminal settings so ^C is printed.
@@ -264,6 +266,7 @@ def Interactive(
                     pyos.FlushStdout()
 
                 display.EraseLines()
+                c_parser.line_reader.DiscardPendingInput()
                 quit = True
 
             if quit:
@@ -287,9 +290,12 @@ def Interactive(
                 status = 130  # 128 + 2
 
                 cmd_ev.mem.SetLastStatus(status)
+                c_parser.line_reader.DiscardPendingInput()
                 break
 
             status = cmd_ev.mem.LastStatus()
+            if status == 130:
+                c_parser.line_reader.DiscardPendingInput()
 
             waiter.PollForEvents()
 
