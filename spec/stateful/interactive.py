@@ -86,6 +86,23 @@ def bg_pipeline_notify(sh):
     sh.expect('status=0')
 
 
+@register(not_impl_shells=['dash', 'mksh'])
+def bracketed_paste_runs_every_line(sh):
+    'bracketed paste of several lines runs every line (issue 1994)'
+
+    expect_prompt(sh)
+
+    sh.sendline("bind 'set enable-bracketed-paste on'")
+    expect_prompt(sh)
+
+    sh.send('\x1b[200~echo a$((1+1))\necho b$((2+2))\necho c$((3+3))\x1b[201~')
+    sh.send('\r')
+
+    sh.expect('a2')
+    sh.expect('b4')
+    sh.expect('c6')
+
+
 if __name__ == '__main__':
     try:
         sys.exit(harness.main(sys.argv))
