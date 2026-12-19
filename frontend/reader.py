@@ -61,6 +61,12 @@ class _Reader(object):
         """Called after command execution in main_loop.py."""
         pass
 
+    def DiscardPendingInput(self):
+        # type: () -> None
+        """Called by main_loop.py when a command is interrupted or fails to
+        parse."""
+        pass
+
     def LastLineHint(self):
         # type: () -> bool
         """A hint if we're on the last line, for optimization.
@@ -207,6 +213,7 @@ class InteractiveLineReader(_Reader):
 
         self.prev_line = None  # type: Optional[str]
         self.prompt_str = ''
+        self.pending_input = ''
 
         self.Reset()
 
@@ -214,6 +221,24 @@ class InteractiveLineReader(_Reader):
         # type: () -> None
         """Called after command execution."""
         self.render_ps1 = True
+
+    def DiscardPendingInput(self):
+        # type: () -> None
+        self.pending_input = ''
+
+    def _SplitFirstLine(self, s):
+        # type: (str) -> str
+        """Return the first line of s, and save the rest for later calls.
+
+        GNU readline returns a multi-line paste as one string when bracketed
+        paste is enabled.
+        """
+        i = s.find('\n')
+        if i == -1 or i == len(s) - 1:
+            self.pending_input = ''
+            return s
+        self.pending_input = s[i + 1:]
+        return s[:i + 1]
 
     def _ReadlinePromptInput(self):
         # type: () -> str
@@ -237,27 +262,32 @@ class InteractiveLineReader(_Reader):
     def _GetLine(self):
         # type: () -> Optional[str]
 
-        # NOTE: In bash, the prompt goes to stderr, but this seems to cause drawing
-        # problems with readline?  It needs to know about the prompt.
-        #sys.stderr.write(self.prompt_str)
-
-        if self.render_ps1:
-            self.prompt_str = self.prompt_ev.EvalFirstPrompt()
-            self.prompt_state.SetLastPrompt(self.prompt_str)
-
         line = None  # type: Optional[str]
-        try:
-            # Note: Python/bltinmodule.c builtin_raw_input() has the isatty()
-            # logic, but doing it in Python reduces our C++ code
-            if (not self.line_input or not mylib.Stdout().isatty() or
-                    not mylib.Stdin().isatty()):
-                line = _PlainPromptInput(self.prompt_str)
-            else:
-                line = self._ReadlinePromptInput()
-        except EOFError:
-            print('^D')  # bash prints 'exit'; mksh prints ^D.
+        if len(self.pending_input):
+            line = self.pending_input
+        else:
+            # NOTE: In bash, the prompt goes to stderr, but this seems to cause
+            # drawing problems with readline?  It needs to know about the
+            # prompt.
+            #sys.stderr.write(self.prompt_str)
+
+            if self.render_ps1:
+                self.prompt_str = self.prompt_ev.EvalFirstPrompt()
+                self.prompt_state.SetLastPrompt(self.prompt_str)
+
+            try:
+                # Note: Python/bltinmodule.c builtin_raw_input() has the
+                # isatty() logic, but doing it in Python reduces our C++ code
+                if (not self.line_input or not mylib.Stdout().isatty() or
+                        not mylib.Stdin().isatty()):
+                    line = _PlainPromptInput(self.prompt_str)
+                else:
+                    line = self._ReadlinePromptInput()
+            except EOFError:
+                print('^D')  # bash prints 'exit'; mksh prints ^D.
 
         if line is not None:
+            line = self._SplitFirstLine(line)
             # NOTE: Like bash, OSH does this on EVERY line in a multi-line command,
             # which is confusing.
 
