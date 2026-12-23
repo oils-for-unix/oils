@@ -151,6 +151,7 @@ readonly -a WEDGE_DEPS_DEBIAN=(
   tree
   gawk 
   g++ 
+  make
   ninja-build
   cmake
   libreadline-dev 
