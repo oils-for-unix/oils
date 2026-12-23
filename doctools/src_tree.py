@@ -18,11 +18,16 @@ AUTO
 from __future__ import print_function
 
 import json
+import optparse
 import os
 import shutil
 import sys
+try:
+    import html
+except ImportError:
+    import cgi as html  # type: ignore
 
-from vendor.typing import IO
+from vendor.typing import Any, IO, List, Optional
 
 from doctools.util import log
 from doctools import html_head
@@ -43,9 +48,60 @@ def DetectType(path):
         return 'other'
 
 
-def Breadcrumb(rel_path, out_f, is_file=False):
+def ParseSiteOpts(argv):
+    # type: (List[str]) -> Any
+    """How the tree links to things outside it.
+
+    The defaults are for the Oils release, where the tree is
+    release/$VERSION/pub/src-tree.wwz, and CSS is in release/$VERSION/web.
+    """
+    p = optparse.OptionParser()
+    p.add_option('--web-prefix',
+                 default='../../web',
+                 help='Dir with base.css and src-tree.css, relative to the '
+                 'root of the tree')
+    p.add_option('--root-name',
+                 default='OILS',
+                 help='Name of the root dir in breadcrumbs')
+    p.add_option('--git-url',
+                 default='https://github.com/oilshell/oil/blob/master/%s',
+                 help='URL of a file in the repo; %s is its path.  Empty for '
+                 'no link')
+    p.add_option('--git-anchor',
+                 default='View on Github',
+                 help='Anchor text of the --git-url link')
+    p.add_option('--home-url', default='/', help='Empty for no link')
+    p.add_option('--home-anchor',
+                 default='oils.pub',
+                 help='Anchor text of the --home-url link')
+
+    opts, args = p.parse_args(argv)
+    if args:
+        raise RuntimeError('Unexpected args %s' % args)
+    return opts
+
+
+def HomeLinks(opts, rel_path=None):
+    # type: (Any, Optional[str]) -> str
+    """Links to the source of a file, and to the home page."""
+    links = []
+    if rel_path is not None and opts.git_url:
+        url = opts.git_url % rel_path
+        links.append('<a href="%s">%s</a>' % (html.escape(
+            url, quote=True), html.escape(opts.git_anchor)))
+    if opts.home_url:
+        links.append('<a href="%s">%s</a>' % (html.escape(
+            opts.home_url, quote=True), html.escape(opts.home_anchor)))
+    if not links:
+        return ''
+    return '<span id="home-link">\n  %s\n</span>\n' % '\n  |\n  '.join(links)
+
+
+def Breadcrumb(rel_path, out_f, opts, is_file=False):
     offset = -1 if is_file else 0
-    data = wild_report.MakeNav(rel_path, root_name='OILS', offset=offset)
+    data = wild_report.MakeNav(rel_path,
+                               root_name=opts.root_name,
+                               offset=offset)
     out_f.write(wild_report.NAV_TEMPLATE.expand({'nav': data}))
 
 
@@ -178,7 +234,7 @@ def ReadFragments(in_f):
         yield path, html_frag, summary
 
 
-def WriteHtmlFragments(in_f, out_dir, attrs_f=sys.stdout):
+def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
 
     i = 0
     for rel_path, html_frag, summary in ReadFragments(in_f):
@@ -214,27 +270,17 @@ def WriteHtmlFragments(in_f, out_dir, attrs_f=sys.stdout):
             title = rel_path
 
             # How deep are we?
-            n = rel_path.count('/') + 2
-            base_dir = '/'.join(['..'] * n)
-
-            #css_urls = ['%s/web/base.css' % base_dir, '%s/web/src-tree.css' % base_dir]
-            css_urls = ['%s/web/src-tree.css' % base_dir]
+            up = '../' * rel_path.count('/')
+            css_urls = ['%s%s/src-tree.css' % (up, opts.web_prefix)]
             html_head.Write(out_f, title, css_urls=css_urls)
 
             out_f.write('''
       <body class="">
       <p>
       ''')
-            Breadcrumb(rel_path, out_f, is_file=True)
-
-            out_f.write('''
-        <span id="home-link">
-          <a href="https://github.com/oilshell/oil/blob/master/%s">View on Github</a>
-          |
-          <a href="/">oils.pub</a>
-        </span>
-      </p>
-      ''' % rel_path)
+            Breadcrumb(rel_path, out_f, opts, is_file=True)
+            out_f.write(HomeLinks(opts, rel_path=rel_path))
+            out_f.write('</p>\n')
 
             out_f.write(FILE_COUNTS_T.expand(summary))
 
@@ -325,7 +371,7 @@ def MakeTree(stdin, root_node):
         UpdateNodes(root_node, path_parts, attrs)
 
 
-def WriteDirsHtml(node, out_dir, rel_path='', base_url=''):
+def WriteDirsHtml(node, out_dir, opts, rel_path='', base_url=''):
     #log('WriteDirectory %s %s %s', out_dir, rel_path, base_url)
 
     files = []
@@ -348,22 +394,17 @@ def WriteDirsHtml(node, out_dir, rel_path='', base_url=''):
     with open(path, 'w') as f:
 
         title = '%s - Listing' % rel_path
-        prefix = '%s../..' % base_url
-        css_urls = ['%s/web/base.css' % prefix, '%s/web/src-tree.css' % prefix]
+        prefix = base_url + opts.web_prefix
+        css_urls = ['%s/base.css' % prefix, '%s/src-tree.css' % prefix]
         html_head.Write(f, title, css_urls=css_urls)
 
         f.write('''
     <body>
       <p>
     ''')
-        Breadcrumb(rel_path, f)
-
-        f.write('''
-        <span id="home-link">
-          <a href="/">oils.pub</a>
-        </span>
-      </p>
-    ''')
+        Breadcrumb(rel_path, f, opts)
+        f.write(HomeLinks(opts))
+        f.write('</p>\n')
 
         f.write(body)
 
@@ -376,6 +417,7 @@ def WriteDirsHtml(node, out_dir, rel_path='', base_url=''):
         child_base = base_url + '../'
         WriteDirsHtml(child,
                       child_out,
+                      opts,
                       rel_path=child_rel,
                       base_url=child_base)
 
@@ -448,13 +490,15 @@ def main(argv):
     elif action == 'write-html-fragments':
 
         out_dir = argv[2]
-        WriteHtmlFragments(sys.stdin, out_dir)
+        opts = ParseSiteOpts(argv[3:])
+        WriteHtmlFragments(sys.stdin, out_dir, opts)
 
     elif action == 'dirs':
         # stdin: a bunch of merged ATTRs file?
 
         # We load them, and write a whole tree?
         out_dir = argv[2]
+        opts = ParseSiteOpts(argv[3:])
 
         # I think we make a big data structure here
 
@@ -464,7 +508,7 @@ def main(argv):
         if 0:
             DebugPrint(root_node)
 
-        WriteDirsHtml(root_node, out_dir)
+        WriteDirsHtml(root_node, out_dir, opts)
 
     else:
         raise RuntimeError('Invalid action %r' % action)

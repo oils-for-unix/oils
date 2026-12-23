@@ -13,11 +13,13 @@ REPO_ROOT=$(cd $(dirname $0)/.. && pwd)  # tsv-lib.sh uses this
 readonly REPO_ROOT
 
 source build/common.sh  # log
+source build/dev-shell.sh  # python2
 
 export PYTHONPATH=.
 
 src-tree-py() {
-  PYTHONPATH='.:vendor/' doctools/src_tree.py "$@"
+  # Absolute paths, since highlight-other-repo runs this in another repo
+  PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/doctools/src_tree.py "$@"
 }
 
 install-deps() {
@@ -70,6 +72,7 @@ readonly BASE_DIR=_tmp/src-tree
 
 classify() {
   ### Classify files on stdin
+  local base_dir=${1:-$BASE_DIR}
 
   while read -r path; do
     case $path in
@@ -91,7 +94,7 @@ classify() {
       *.py|*.pyi|*.pgen2)  # pgen2 uses Python lexical syntax
         echo "$path" >& $py
         ;;
-      *.sh|*.bash|*.osh|*.ysh|configure|install|uninstall)
+      *.sh|*.bash|*.osh|*.ysh|configure|install|uninstall|*.yenv|*.ytab)
         echo "$path" >& $shell
         ;;
       *.asdl)
@@ -118,17 +121,17 @@ classify() {
       *)
         echo "$path" >& $other
     esac
-  done {cpp}>$BASE_DIR/cpp.txt \
-       {py}>$BASE_DIR/py.txt \
-       {shell}>$BASE_DIR/shell.txt \
-       {asdl}>$BASE_DIR/asdl.txt \
-       {R}>$BASE_DIR/R.txt \
-       {js}>$BASE_DIR/js.txt \
-       {css}>$BASE_DIR/css.txt \
-       {md}>$BASE_DIR/md.txt \
-       {yaml}>$BASE_DIR/yaml.txt \
-       {txt}>$BASE_DIR/txt.txt \
-       {other}>$BASE_DIR/other.txt
+  done {cpp}>$base_dir/cpp.txt \
+       {py}>$base_dir/py.txt \
+       {shell}>$base_dir/shell.txt \
+       {asdl}>$base_dir/asdl.txt \
+       {R}>$base_dir/R.txt \
+       {js}>$base_dir/js.txt \
+       {css}>$base_dir/css.txt \
+       {md}>$base_dir/md.txt \
+       {yaml}>$base_dir/yaml.txt \
+       {txt}>$base_dir/txt.txt \
+       {other}>$base_dir/other.txt
 
   # Other
   # .mk
@@ -136,16 +139,21 @@ classify() {
   #
   # Just leave those un-highlighted for now
 
-  wc -l $BASE_DIR/*.txt
+  wc -l $base_dir/*.txt
 }
 
 all-html-to-files() {
   local out_dir=$1
+  local base_dir=$2
+  shift 2
+  # Remaining args are flags for src_tree.py, like --root-name
+
   for lang in cpp py shell asdl R js css md yaml txt other; do
     log "=== $lang ===" 
 
-    cat $BASE_DIR/$lang.txt | xargs _tmp/micro-syntax/micro_syntax -l $lang -w \
-      | $0 src-tree-py write-html-fragments $out_dir
+    cat $base_dir/$lang.txt \
+      | xargs --no-run-if-empty -- $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
+      | src-tree-py write-html-fragments $out_dir "$@"
     log ''
   done
 }
@@ -162,7 +170,7 @@ check-is-utf8() {
   fi
 }
 
-highlight() {
+highlight-oils() {
   local variant=opt
   #local variant=asan
 
@@ -185,7 +193,7 @@ highlight() {
 
   local attrs=$BASE_DIR/attrs.txt
 
-  time all-html-to-files $www_dir > $attrs
+  time all-html-to-files $www_dir $BASE_DIR > $attrs
 
   # Now write index.html dir listings
   time src-tree-py dirs $www_dir < $attrs
@@ -194,7 +202,47 @@ highlight() {
 soil-run() {
   ### Write tree starting at _tmp/src-tree/index.html
 
-  highlight
+  highlight-oils
+}
+
+highlight-other-repo() {
+  ### Write an HTML tree for any git repo, as a plain dir with its own CSS
+  #
+  # Example:
+  #   doctools/src-tree.sh highlight-other-repo ~/scratch/shxa-admin ~/www/shxa-src-tree
+
+  local repo_dir=$1
+  local out_dir=$2
+  local root_name=${3:-$(basename "$repo_dir")}
+
+  doctools/micro-syntax.sh build opt
+  echo
+
+  mkdir -p "$out_dir/_web"
+  out_dir=$(cd "$out_dir" && pwd)  # absolute, since we cd to the repo
+  cp -v web/base.css web/src-tree.css "$out_dir/_web"
+
+  local work_dir=$REPO_ROOT/_tmp/src-tree-repo/$(basename "$repo_dir")
+  mkdir -p "$work_dir"
+
+  # *.age files are encrypted secrets; don't publish them
+  git -C "$repo_dir" ls-files | egrep -v '\.age$' > $work_dir/manifest.txt
+  wc -l $work_dir/manifest.txt
+  echo
+
+  classify $work_dir < $work_dir/manifest.txt
+
+  local -a flags=(
+    --web-prefix _web --root-name "$root_name" --git-url '' --home-url ''
+  )
+
+  # micro_syntax and src_tree.py read paths relative to the repo
+  pushd "$repo_dir" > /dev/null
+  all-html-to-files "$out_dir" $work_dir "${flags[@]}" > $work_dir/attrs.txt
+  src-tree-py dirs "$out_dir" "${flags[@]}" < $work_dir/attrs.txt
+  popd > /dev/null
+
+  echo "Wrote $out_dir/index.html"
 }
 
 cat-benchmark() {
