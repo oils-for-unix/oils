@@ -13,6 +13,14 @@ log() {
   echo "$@" >& 2
 }
 
+first-two-lines() {
+  ### Like head -n 2, but reads all input, so the writer never gets SIGPIPE
+
+  # With pipefail, 'cmd | head -n 2' fails nondeterministically with status
+  # 141 when head exits before cmd is done writing.
+  sed -n '1,2p'
+}
+
 banner() {
   echo '  |' 
   echo "  | $@"
@@ -34,7 +42,7 @@ test-cli() {
   echo
 
   log "Testing re2c"
-  re2c --help | head -n 2
+  re2c --help | first-two-lines
   echo
 
   log "Testing cmark"
@@ -52,10 +60,10 @@ test-python2() {
 
   # Can't do this because of vendor/typing.py issue.
   # log "Testing oils_for_unix.py"
-  # bin/oils_for_unix.py --help | head -n 2
+  # bin/oils_for_unix.py --help | first-two-lines
 
-  bin/osh --help | head -n 2
-  bin/ysh --help | head -n 2
+  bin/osh --help | first-two-lines
+  bin/ysh --help | first-two-lines
 
   echo
 }
@@ -65,11 +73,11 @@ test-python3() {
   show-path PYTHONPATH
 
   log "Checking mycpp"
-  mycpp/mycpp_main.py --help | head -n 2
+  mycpp/mycpp_main.py --help | first-two-lines
   echo
 
   log "Checking pexpect"
-  spec/stateful/interactive.py --help | head -n 2
+  spec/stateful/interactive.py --help | first-two-lines
   echo
 }
 
