@@ -278,7 +278,7 @@ FILE_PAGE_T = '''\
 '''
 
 MOBILE_OUTLINE_T = '<details class="mobile-outline"><summary>Outline</summary><nav class="sidelist">%s</nav></details>'
-OUTLINE_T = '<aside class="side right"><div class="side-title">Outline</div><nav class="sidelist">%s</nav></aside>'
+OUTLINE_T = '<aside class="side right"><div class="side-inner"><div class="side-title">Outline</div><nav class="sidelist">%s</nav></div></aside>'
 
 # Markdown is rendered by default; #source, or a line like #L12, shows the
 # source.  See web/src-tree.css.

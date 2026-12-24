@@ -173,20 +173,29 @@ td {
 .page:has(> .right) {
   display: grid;
   /* The outline sits right next to the content, not at the edge of a wide
-     screen.  A column that's too wide scrolls (.code) or wraps. */
-  grid-template-columns: minmax(0, max-content) 14em;
+     screen, and takes the rest of the width.  It's at least 14em; a content
+     column that's too wide scrolls (.code) or wraps. */
+  grid-template-columns: minmax(0, max-content) minmax(14em, 1fr);
   gap: 2em;
 }
 
+/* The right side of the page, under the top bar, is a different color.  The
+   box-shadow paints the color past the body's padding to the edge of the
+   window, and down to the bottom; clip-path keeps it off the left side. */
 .side {
-  /* Stays in view as you scroll, and scrolls by itself if it's long */
+  --side-bg: #fbf8e9;
+  background-color: var(--side-bg);
+  box-shadow: 0 0 0 100vmax var(--side-bg);
+  clip-path: inset(-1em -100vmax -100vmax 0);  /* -1em: up to the top bar */
+  padding-left: 1em;
+}
+
+/* Stays in view as you scroll, and scrolls by itself if it's long */
+.side-inner {
   position: sticky;
   top: 0;
-  align-self: start;
   max-height: 100vh;
   overflow-y: auto;
-  border-left: 1px solid #ddd;
-  padding-left: 1em;
 }
 
 .side-title {
