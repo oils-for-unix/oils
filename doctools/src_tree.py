@@ -253,12 +253,12 @@ def ReadFragments(in_f):
 
 
 # A file page has the same top bar as a dir page, then the code or doc, with a
-# Contents sidebar.  For Markdown, WriteFilePage() leaves these slots for
+# Outline sidebar.  For Markdown, WriteFilePage() leaves these slots for
 # WriteDirsHtml() to fill in, because rendering links needs the whole tree.
 OUTLINE_SLOT = '<!-- src-tree: outline -->'
 RENDERED_SLOT = '<!-- src-tree: rendered -->'
 
-# On narrow screens, Contents is a <details> under the top bar instead of a
+# On narrow screens, the Outline is a <details> under the top bar instead of a
 # sidebar.
 FILE_PAGE_T = '''\
 <body>
@@ -275,8 +275,8 @@ FILE_PAGE_T = '''\
 </html>
 '''
 
-MOBILE_OUTLINE_T = '<details class="mobile-outline"><summary>Contents</summary><nav class="sidelist">%s</nav></details>'
-OUTLINE_T = '<aside class="side right"><div class="side-title">Contents</div><nav class="sidelist">%s</nav></aside>'
+MOBILE_OUTLINE_T = '<details class="mobile-outline"><summary>Outline</summary><nav class="sidelist">%s</nav></details>'
+OUTLINE_T = '<aside class="side right"><div class="side-title">Outline</div><nav class="sidelist">%s</nav></aside>'
 
 # Markdown is rendered by default; #source, or a line like #L12, shows the
 # source.  See web/src-tree.css.

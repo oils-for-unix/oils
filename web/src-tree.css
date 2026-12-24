@@ -172,7 +172,9 @@ td {
 /* File pages: the code or doc, and a Contents sidebar on the right */
 .page:has(> .right) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 14em;
+  /* The outline sits right next to the content, not at the edge of a wide
+     screen.  A column that's too wide scrolls (.code) or wraps. */
+  grid-template-columns: minmax(0, max-content) 14em;
   gap: 2em;
 }
 
