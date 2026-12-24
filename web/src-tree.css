@@ -81,6 +81,14 @@ td {
   line-height: 1.4;
 }
 
+/* Front matter in Markdown, as a table like Github's.  It may be wide. */
+.markdown table.front-matter {
+  display: block;
+  overflow-x: auto;
+  font-size: small;
+  margin: 0 0 1em 0;
+}
+
 .markdown table {
   font-family: inherit;  /* other tables are monospace, for code */
 }

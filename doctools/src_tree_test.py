@@ -4,6 +4,7 @@ from __future__ import print_function
 import unittest
 
 from doctools import src_tree  # module under test
+from doctools.util import M
 
 
 class SrcTreeTest(unittest.TestCase):
@@ -31,22 +32,35 @@ class SrcTreeTest(unittest.TestCase):
             actual = src_tree.FixLinks(html, 'pglu', root)
             self.assertEqual('<a href="%s">x</a>' % expected, actual, href)
 
+    def testFrontMatterTable(self):
+        self.assertEqual('', src_tree.FrontMatterTable([]))
+        self.assertEqual(
+            M('''
+            <table class="front-matter">
+            <thead><tr><th>title</th><th>x</th></tr></thead>
+            <tr><td>A &amp; B</td><td>1</td></tr>
+            </table>
+            '''), src_tree.FrontMatterTable([('title', 'A & B'), ('x', '1')]))
 
     def testCodeOutline(self):
-        lines = [
-            'class Foo(object):\n',
-            '    def __init__(self):\n',
-            '        def Nested():\n',
-            '            pass\n',
-            'def Bar():\n',
-            '    def Nested():\n',
-            '        pass\n',
-        ]
+        lines = M('''
+            class Foo(object):
+                def __init__(self):
+                    def Nested():
+                        pass
+            def Bar():
+                def Nested():
+                    pass
+            ''').splitlines(True)
         self.assertEqual([(0, 'Foo', 'L1'), (1, '__init__()', 'L2'),
                           (0, 'Bar()', 'L5')],
                          src_tree.CodeOutline('x.py', lines))
 
-        lines = ['f() {\n', '  g() { echo; }\n', 'my-func() {\n']
+        lines = M('''
+            f() {
+              g() { echo; }
+            my-func() {
+            ''').splitlines(True)
         self.assertEqual([(0, 'f', 'L1'), (0, 'my-func', 'L3')],
                          src_tree.CodeOutline('x.sh', lines))
 
@@ -54,10 +68,17 @@ class SrcTreeTest(unittest.TestCase):
 
     def testAddHeadingIds(self):
         h, outline = src_tree.AddHeadingIds(
-            '<h1>Title</h1>\n<h2>A <code>b</code></h2>\n<h3>A b</h3>\n')
+            M('''
+            <h1>Title</h1>
+            <h2>A <code>b</code></h2>
+            <h3>A b</h3>
+            '''))
         self.assertEqual(
-            '<h1>Title</h1>\n<h2 id="a-b">A <code>b</code></h2>\n'
-            '<h3 id="a-b-2">A b</h3>\n', h)
+            M('''
+            <h1>Title</h1>
+            <h2 id="a-b">A <code>b</code></h2>
+            <h3 id="a-b-2">A b</h3>
+            '''), h)
         self.assertEqual([(0, 'A b', 'a-b'), (1, 'A b', 'a-b-2')], outline)
 
 

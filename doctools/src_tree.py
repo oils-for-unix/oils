@@ -33,6 +33,7 @@ from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
 from doctools.util import log
 from doctools import cmark
 from doctools import github_table
+from doctools import split_doc
 from doctools import html_head
 from test import wild_report
 from vendor import jsontemplate
@@ -575,6 +576,17 @@ def AddHeadingIds(html_str):
     return H_RE.sub(Repl, html_str), outline
 
 
+def FrontMatterTable(pairs):
+    # type: (List[Tuple[str, str]]) -> str
+    """Like Github: a table with the names as the header, and one row."""
+    if not pairs:
+        return ''
+    th = ''.join('<th>%s</th>' % html.escape(name) for name, _ in pairs)
+    td = ''.join('<td>%s</td>' % html.escape(value) for _, value in pairs)
+    return ('<table class="front-matter">\n<thead><tr>%s</tr></thead>\n'
+            '<tr>%s</tr>\n</table>\n' % (th, td))
+
+
 def RenderMarkdown(path, root_node, github_tables, toc=True):
     # type: (str, DirNode, bool, bool) -> Tuple[str, List[Tuple[int, str, str]]]
     """Markdown -> HTML, with links pointing into the tree, and its outline.
@@ -590,6 +602,15 @@ def RenderMarkdown(path, root_node, github_tables, toc=True):
     if github_tables:
         md = github_table.ToUlTable(md)
 
+    front_matter = []  # type: List[Tuple[str, str]]
+    f = cStringIO.StringIO(md)
+    if f.readline().strip() == '---':
+        try:
+            front_matter = split_doc.ParseFrontMatter(f)
+            md = f.read()
+        except RuntimeError:
+            pass  # not front matter, e.g. a horizontal rule
+
     cmark_opts, _ = cmark.Options().parse_args([])
     html_f = cStringIO.StringIO()
     try:
@@ -599,8 +620,9 @@ def RenderMarkdown(path, root_node, github_tables, toc=True):
         return '<p>(Error rendering Markdown: %s)</p>' % html.escape(
             str(e)), []
 
-    return AddHeadingIds(FixLinks(html_f.getvalue(), os.path.dirname(path),
-                                  root_node))
+    h, outline = AddHeadingIds(
+        FixLinks(html_f.getvalue(), os.path.dirname(path), root_node))
+    return FrontMatterTable(front_matter) + h, outline
 
 
 def FillFilePages(node, out_dir, rel_dir, root_node, opts):
