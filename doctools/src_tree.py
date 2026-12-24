@@ -32,7 +32,7 @@ from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
 
 from doctools.util import log
 from doctools import cmark
-from doctools import github_table
+from doctools import pipe_table_compat
 from doctools import split_doc
 from doctools import html_head
 from test import wild_report
@@ -79,11 +79,11 @@ def ParseSiteOpts(argv):
                  help='Link at the top right of every page.  A relative URL '
                  'is relative to the root of the tree, e.g. .. for the dir '
                  'containing it.  Empty for no link')
-    p.add_option('--github-tables',
+    p.add_option('--pipe-table-compat',
                  action='store_true',
                  default=False,
-                 help='Convert GitHub-style | a | b | tables in Markdown '
-                 '(doctools/github_table.py)')
+                 help='Convert pipe tables like | a | b | in Markdown '
+                 '(doctools/pipe_table_compat.py)')
     p.add_option('--nav-anchor',
                  default='oils.pub',
                  help='Anchor text of the --nav-url link')
@@ -587,20 +587,20 @@ def FrontMatterTable(pairs):
             '<tr>%s</tr>\n</table>\n' % (th, td))
 
 
-def RenderMarkdown(path, root_node, github_tables, toc=True):
+def RenderMarkdown(path, root_node, pipe_tables, toc=True):
     # type: (str, DirNode, bool, bool) -> Tuple[str, List[Tuple[int, str, str]]]
     """Markdown -> HTML, with links pointing into the tree, and its outline.
 
     Args:
-      github_tables: convert | a | b | tables, which cmark doesn't support
+      pipe_tables: convert | a | b | tables, which cmark doesn't support
       toc: False to drop <div id="toc">, for pages with an outline sidebar
     """
     with open(path) as f:
         md = f.read()
     if not toc:
         md = md.replace('<div id="toc">', '<div>')
-    if github_tables:
-        md = github_table.ToUlTable(md)
+    if pipe_tables:
+        md = pipe_table_compat.ToUlTable(md)
 
     front_matter = []  # type: List[Tuple[str, str]]
     f = cStringIO.StringIO(md)
@@ -638,7 +638,7 @@ def FillFilePages(node, out_dir, rel_dir, root_node, opts):
 
         rendered, outline = RenderMarkdown(os.path.join(rel_dir, name),
                                            root_node,
-                                           opts.github_tables,
+                                           opts.pipe_table_compat,
                                            toc=False)
         s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
         s = s.replace(RENDERED_SLOT, rendered)
@@ -665,7 +665,7 @@ def WriteReadme(node, rel_dir, root_node, opts, out_f):
     out_f.write('<div id="readme-name">%s</div>\n' % name)
 
     if name.endswith('.md'):
-        rendered, _ = RenderMarkdown(path, root_node, opts.github_tables)
+        rendered, _ = RenderMarkdown(path, root_node, opts.pipe_table_compat)
         out_f.write(rendered)
     else:
         with open(path) as f:

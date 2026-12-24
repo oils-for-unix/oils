@@ -235,7 +235,7 @@ highlight-other-repo() {
   local -a flags=(
     --web-prefix _web --root-name "$root_name" --git-url ''
     --nav-url .. --nav-anchor Up
-    --github-tables
+    --pipe-table-compat
   )
 
   # micro_syntax and src_tree.py read paths relative to the repo

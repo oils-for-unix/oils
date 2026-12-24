@@ -1,5 +1,5 @@
 #!/usr/bin/env python2
-"""github_table.py: GitHub-style Markdown tables -> ul-table
+"""pipe_table_compat.py: Markdown pipe tables -> ul-table
 
     | File   | What      |
     |--------|-----------|

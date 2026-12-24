@@ -3,11 +3,11 @@ from __future__ import print_function
 
 import unittest
 
-from doctools import github_table  # module under test
+from doctools import pipe_table_compat  # module under test
 from doctools.util import M
 
 
-class GithubTableTest(unittest.TestCase):
+class PipeTableCompatTest(unittest.TestCase):
 
     def testToUlTable(self):
         md = M('''
@@ -40,14 +40,14 @@ class GithubTableTest(unittest.TestCase):
 
             After
             ''')
-        self.assertEqual(expected, github_table.ToUlTable(md))
+        self.assertEqual(expected, pipe_table_compat.ToUlTable(md))
 
         # Not a table without the delimiter row
         md = M('''
             | a | b |
             | c | d |
             ''')
-        self.assertEqual(md, github_table.ToUlTable(md))
+        self.assertEqual(md, pipe_table_compat.ToUlTable(md))
 
         # Not a table in a code block, like in doc/ul-table-compare.md
         md = M('''
@@ -56,13 +56,13 @@ class GithubTableTest(unittest.TestCase):
             | --- | --- |
             ```
             ''')
-        self.assertEqual(md, github_table.ToUlTable(md))
+        self.assertEqual(md, pipe_table_compat.ToUlTable(md))
 
         md = M('''
                 | a | b |
                 | --- | --- |
             ''')
-        self.assertEqual(md, github_table.ToUlTable(md))
+        self.assertEqual(md, pipe_table_compat.ToUlTable(md))
 
         # A table after a code block is converted
         md = M('''
@@ -72,7 +72,7 @@ class GithubTableTest(unittest.TestCase):
             | a |
             |---|
             ''')
-        self.assertIn('- thead', github_table.ToUlTable(md))
+        self.assertIn('- thead', pipe_table_compat.ToUlTable(md))
 
 
 if __name__ == '__main__':
