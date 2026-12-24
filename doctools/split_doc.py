@@ -6,11 +6,32 @@ import json
 import optparse
 import re
 import sys
-from typing import List, Dict, IO
+from typing import List, Dict, IO, Tuple
 
 DATE_RE = re.compile(r'(\d\d\d\d) / (\d\d) / (\d\d)', re.VERBOSE)
 
 META_RE = re.compile(r'(\S+): [ ]* (.*)', re.VERBOSE)
+
+
+def ParseFrontMatter(f):
+    # type: (IO[str]) -> List[Tuple[str, str]]
+    """Read name: value lines, up to the closing ---.
+
+    The caller has already read the opening ---.  This is a subset of YAML
+    "front matter", used in blog posts and doc/ref/*.md.  It's also used by
+    doctools/src_tree.py.
+    """
+    pairs = []  # type: List[Tuple[str, str]]
+    while True:
+        line = f.readline().strip()
+        if line == '---':
+            break
+        m = META_RE.match(line)
+        if not m:
+            raise RuntimeError('Invalid metadata line %r' % line)
+        name, value = m.groups()
+        pairs.append((name, value))
+    return pairs
 
 
 def SplitDocument(default_vals, entry_f, meta_f, content_f, strict=False):
@@ -26,17 +47,8 @@ def SplitDocument(default_vals, entry_f, meta_f, content_f, strict=False):
 
     meta = {}
 
-    # TODO: if first_line is ---, then read metadata in key: value format.
     if first_line.strip() == '---':
-        while True:
-            line = entry_f.readline().strip()
-            if line == '---':
-                break
-            m = META_RE.match(line)
-            if not m:
-                raise RuntimeError('Invalid metadata line %r' % line)
-            name, value = m.groups()
-
+        for name, value in ParseFrontMatter(entry_f):
             if name == 'date':
                 m2 = DATE_RE.match(value)
                 if not m2:

@@ -1,0 +1,164 @@
+/* Style of markdown rendered by doctools/src_tree{,md}.py
+ *
+ * For .md files and dir listings with README.md.
+ * On .md files, the switch between the rendered view and the source, at the
+ * bottom.
+ *
+ * This file is loaded after src-tree.css, which has the colors like
+ * var(--border).
+ */
+
+.rendered {
+  /* Narrower than the listing, for readability */
+  max-width: 45em;
+  margin: 0 auto;  /* 0 on the top and bottom; auto on the sides centers it */
+  line-height: 1.4;
+}
+
+.rendered table {
+  font-family: inherit;  /* other tables are monospace, for code */
+}
+
+.rendered td {
+  border: 1px solid var(--border);
+  padding: 0.2em 0.5em;
+  vertical-align: top;
+}
+
+.rendered thead {
+  font-weight: bold;
+}
+
+.rendered pre {
+  background-color: var(--bg-gray);
+  padding: 0.5em;
+}
+
+/* Style Markdown front matter as a table, as on Github. */
+.rendered table.front-matter {
+  /* on the right, on a gray background */
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 1em auto;  /* top right bottom left; auto pushes it right */
+  overflow-x: auto;  /* it may be wide */
+  padding: 0.5em 1em;
+  background-color: var(--bg-gray);
+  color: var(--accent);
+  font-size: small;
+}
+
+/* th is a header cell, and td is a data cell. */
+.rendered table.front-matter th,
+.rendered table.front-matter td {
+  border: none;
+  text-align: left;
+  padding: 0.1em 1em;
+}
+
+/* A vertical line between columns: on the left of every cell but the first */
+.rendered table.front-matter th:not(:first-child),
+.rendered table.front-matter td:not(:first-child) {
+  border-left: 1px solid var(--accent);
+}
+
+.rendered table.front-matter th:first-child,
+.rendered table.front-matter td:first-child {
+  padding-left: 0;
+}
+
+/* The README below a dir listing */
+#readme {
+  margin-top: 2em;
+  border-top: 1px solid var(--border);
+}
+
+#readme-name {
+  text-align: right;
+  font-family: monospace;
+  color: var(--text-dim);
+  margin: 0.5em 0;
+}
+
+/* Markdown pages show the rendered doc by default.
+ *
+ * Fragments: #source, or a line like #L12, shows the source instead.
+ . */
+
+#source-view {
+  display: none;  /* Not displayed by default; rendered is the default */
+}
+#source:target ~ .file-body #source-view {
+  display: block;
+}
+#source:target ~ .file-body #rendered-view {
+  display: none;
+}
+
+/* Rendered | Source, on the right in small text.
+   The current view is plain bold text; the other is a link. */
+.view-switch {
+  text-align: right;
+  font-size: medium;  /* like .top-bar #home-link */
+  color: var(--text-dim);
+  margin-bottom: 0.5em;
+}
+
+/*
+ * "A ~ B" is the general sibling selector: every B that comes after A, with
+ * the same parent.  ("A + B" is only the next one.)  CSS can only look forward
+ * and down, not back or up (except with :has()), so #source must come first.
+ *
+ * So the selector "#source:target ~ .file-body" means "the .file-body after
+ * #source, when the URL ends with #source".  And "#source ~ .file-body" means
+ * "on a Markdown page", since only those have #source.
+ */
+#source:not(:target) ~ .file-body .view-rendered,
+#source:target ~ .file-body .view-source {
+  color: var(--text);
+  font-weight: bold;
+  cursor: default;
+}
+
+/* The line counts in a Markdown page's outline are about the source, so they
+   only show with the source */
+#source ~ .file-body .file-counts,
+#source ~ .outline-top .file-counts {
+  display: none;
+}
+#source:target ~ .file-body .file-counts,
+#source:target ~ .outline-top .file-counts {
+  display: block;
+}
+
+/* A fragment referencing a line like #L12 also shows the source.  It's inside
+ * #source-view, so this depends on a child, which only :has() can express.
+ *
+ * Firefox got :has() in Dec 2023; in older browsers, #L12 on a Markdown page
+ * shows the rendered view.
+ *
+ * These rules are separate from the ones above on purpose: a browser that
+ * doesn't know :has() drops the WHOLE rule, including any other selectors in
+ * it.  Each is more specific than the default it overrides above.
+ */
+#source-view:has(:target) {
+  display: block;
+}
+body:has(#source-view :target) #rendered-view {
+  display: none;
+}
+body:has(#source-view :target) .view-source {
+  color: var(--text);
+  font-weight: bold;
+  cursor: default;
+}
+#source:not(:target) ~ .file-body:has(#source-view :target) .view-rendered {
+  /* Undo the bold above; revert goes back to the browser's link style */
+  color: revert;
+  font-weight: revert;
+  cursor: revert;
+}
+body:has(#source-view :target) .file-counts {
+  display: block;
+}
