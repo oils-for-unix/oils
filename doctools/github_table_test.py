@@ -45,6 +45,16 @@ After
         md = '| a | b |\n| c | d |\n'
         self.assertEqual(md, github_table.ToUlTable(md))
 
+        # Not a table in a code block, like in doc/ul-table-compare.md
+        md = '```\n| a | b |\n| --- | --- |\n```\n'
+        self.assertEqual(md, github_table.ToUlTable(md))
+        md = '    | a | b |\n    | --- | --- |\n'
+        self.assertEqual(md, github_table.ToUlTable(md))
+
+        # A table after a code block is converted
+        md = '```\ncode\n```\n| a |\n|---|\n'
+        self.assertIn('- thead', github_table.ToUlTable(md))
+
 
 if __name__ == '__main__':
     unittest.main()

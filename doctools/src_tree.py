@@ -78,6 +78,11 @@ def ParseSiteOpts(argv):
                  help='Link at the top right of every page.  A relative URL '
                  'is relative to the root of the tree, e.g. .. for the dir '
                  'containing it.  Empty for no link')
+    p.add_option('--github-tables',
+                 action='store_true',
+                 default=False,
+                 help='Convert GitHub-style | a | b | tables in Markdown '
+                 '(doctools/github_table.py)')
     p.add_option('--nav-anchor',
                  default='oils.pub',
                  help='Anchor text of the --nav-url link')
@@ -570,18 +575,20 @@ def AddHeadingIds(html_str):
     return H_RE.sub(Repl, html_str), outline
 
 
-def RenderMarkdown(path, root_node, toc=True):
-    # type: (str, DirNode, bool) -> Tuple[str, List[Tuple[int, str, str]]]
+def RenderMarkdown(path, root_node, github_tables, toc=True):
+    # type: (str, DirNode, bool, bool) -> Tuple[str, List[Tuple[int, str, str]]]
     """Markdown -> HTML, with links pointing into the tree, and its outline.
 
     Args:
+      github_tables: convert | a | b | tables, which cmark doesn't support
       toc: False to drop <div id="toc">, for pages with an outline sidebar
     """
     with open(path) as f:
         md = f.read()
     if not toc:
         md = md.replace('<div id="toc">', '<div>')
-    md = github_table.ToUlTable(md)
+    if github_tables:
+        md = github_table.ToUlTable(md)
 
     cmark_opts, _ = cmark.Options().parse_args([])
     html_f = cStringIO.StringIO()
@@ -596,8 +603,8 @@ def RenderMarkdown(path, root_node, toc=True):
                                   root_node))
 
 
-def FillFilePages(node, out_dir, rel_dir, root_node):
-    # type: (DirNode, str, str, DirNode) -> None
+def FillFilePages(node, out_dir, rel_dir, root_node, opts):
+    # type: (DirNode, str, str, DirNode, Any) -> None
     """Fill in the slots that WriteFilePage() left in a dir's Markdown pages."""
     for name, attrs in node.files.iteritems():
         if not name.endswith('.md') or attrs.get('raw'):
@@ -609,6 +616,7 @@ def FillFilePages(node, out_dir, rel_dir, root_node):
 
         rendered, outline = RenderMarkdown(os.path.join(rel_dir, name),
                                            root_node,
+                                           opts.github_tables,
                                            toc=False)
         s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
         s = s.replace(RENDERED_SLOT, rendered)
@@ -617,8 +625,8 @@ def FillFilePages(node, out_dir, rel_dir, root_node):
             f.write(s)
 
 
-def WriteReadme(node, rel_dir, root_node, out_f):
-    # type: (DirNode, str, DirNode, IO[str]) -> None
+def WriteReadme(node, rel_dir, root_node, opts, out_f):
+    # type: (DirNode, str, DirNode, Any, IO[str]) -> None
     """Render a dir's README.md, README.txt, or README below the listing."""
     name = None  # type: Optional[str]
     for candidate in README_NAMES:
@@ -635,7 +643,7 @@ def WriteReadme(node, rel_dir, root_node, out_f):
     out_f.write('<div id="readme-name">%s</div>\n' % name)
 
     if name.endswith('.md'):
-        rendered, _ = RenderMarkdown(path, root_node)
+        rendered, _ = RenderMarkdown(path, root_node, opts.github_tables)
         out_f.write(rendered)
     else:
         with open(path) as f:
@@ -678,11 +686,11 @@ def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
         f.write('</div>\n')
 
         f.write(body)
-        WriteReadme(node, rel_path, root_node, f)
+        WriteReadme(node, rel_path, root_node, opts, f)
 
         f.write('</body>\n</html>')
 
-    FillFilePages(node, out_dir, rel_path, root_node)
+    FillFilePages(node, out_dir, rel_path, root_node, opts)
 
     # Recursive
     for name, child in node.dirs.iteritems():

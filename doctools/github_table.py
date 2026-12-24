@@ -16,9 +16,12 @@ import re
 from vendor.typing import List
 
 # A row of a table, like | a | b |, or the delimiter row under the header,
-# like |---|:--:|
-PIPE_ROW_RE = re.compile(r'^\s*\|')
-DELIM_ROW_RE = re.compile(r'^\s*\|?(\s*:?-+:?\s*\|)*\s*:?-+:?\s*\|?\s*$')
+# like |---|:--:|.  4 spaces of indent is a code block, not a table.
+PIPE_ROW_RE = re.compile(r'^ {0,3}\|')
+DELIM_ROW_RE = re.compile(r'^ {0,3}\|?(\s*:?-+:?\s*\|)*\s*:?-+:?\s*\|?\s*$')
+
+# Tables in a fenced code block are examples, not tables
+FENCE_RE = re.compile(r'^ {0,3}(```|~~~)')
 
 
 def _Cells(line):
@@ -47,11 +50,15 @@ def ToUlTable(md):
     """
     lines = md.splitlines()
     out = []  # type: List[str]
+    in_fence = False
     n = len(lines)
     i = 0
     while i < n:
         line = lines[i]
-        if (PIPE_ROW_RE.match(line) and i + 1 < n and
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+
+        if (not in_fence and PIPE_ROW_RE.match(line) and i + 1 < n and
                 DELIM_ROW_RE.match(lines[i + 1])):
             out.extend(['<table>', '', '- thead'])
             out.extend('  - %s' % c for c in _Cells(line))
