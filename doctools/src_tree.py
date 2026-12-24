@@ -28,7 +28,7 @@ try:
 except ImportError:
     import cgi as html  # type: ignore
 
-from vendor.typing import Any, Dict, IO, List, Optional, Tuple
+from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
 
 from doctools.util import log
 from doctools import cmark
@@ -245,6 +245,137 @@ def ReadFragments(in_f):
         yield path, html_frag, summary
 
 
+# A file page has a top bar with the breadcrumb and a Files menu, then the code
+# or doc, with a Contents sidebar.  WriteFilePage() leaves these slots for
+# WriteDirsHtml() to fill in, because they need the whole tree.
+FILES_SLOT = '<!-- src-tree: files -->'
+OUTLINE_SLOT = '<!-- src-tree: outline -->'  # only Markdown
+RENDERED_SLOT = '<!-- src-tree: rendered -->'
+
+# On narrow screens, Contents is a <details> under the top bar instead of a
+# sidebar.  The top bar is the same as on dir pages, plus the Files menu.
+FILE_PAGE_T = '''\
+<body>
+%(source_target)s<div class="topbar">
+%(crumbs)s<details class="files-menu"><summary>&#9776; Files</summary><nav class="sidelist">%(files)s</nav></details>
+%(links)s</div>
+%(mobile_outline)s
+<div class="page">
+  <main>
+%(main)s
+  </main>
+  %(outline)s
+</div>
+</body>
+</html>
+'''
+
+MOBILE_OUTLINE_T = '<details class="mobile-outline"><summary>Contents</summary><nav class="sidelist">%s</nav></details>'
+OUTLINE_T = '<aside class="side right"><div class="side-title">Contents</div><nav class="sidelist">%s</nav></aside>'
+
+# Markdown is rendered by default; #source, or a line like #L12, shows the
+# source.  See web/src-tree.css.
+MARKDOWN_MAIN_T = '''\
+<div class="tabs"><a class="tab-rendered" href="#">Rendered</a><a class="tab-source" href="#source">Source</a></div>
+<div id="rendered" class="markdown">%(rendered)s</div>
+<div id="source-view">
+%(code)s
+</div>
+'''
+
+PY_DEF_RE = re.compile(r'^( *)(class|def) (\w+)')
+SH_FUNC_RE = re.compile(r'^([A-Za-z_][\w-]*)\(\)')
+SHELL_EXTS = ('.sh', '.bash', '.osh', '.ysh')
+
+
+def CodeOutline(path, lines):
+    # type: (str, List[str]) -> List[Tuple[int, str, str]]
+    """Python classes, functions and methods, or shell functions.
+
+    Returns a list of (indent, label HTML, anchor).
+    """
+    outline = []  # type: List[Tuple[int, str, str]]
+    in_class = False
+    for i, line in enumerate(lines, 1):
+        if path.endswith('.py'):
+            m = PY_DEF_RE.match(line)
+            if not m:
+                continue
+            indent = len(m.group(1)) // 4
+            if indent == 0:
+                in_class = m.group(2) == 'class'
+            elif indent > 1 or not in_class:
+                continue  # only top-level defs, and methods
+            label = m.group(3) if m.group(2) == 'class' else m.group(3) + '()'
+            outline.append((indent, label, 'L%d' % i))
+
+        elif path.endswith(SHELL_EXTS):
+            m = SH_FUNC_RE.match(line)
+            if m:
+                outline.append((0, m.group(1), 'L%d' % i))
+    return outline
+
+
+def OutlineHtml(outline):
+    # type: (List[Tuple[int, str, str]]) -> str
+    return '\n'.join('<a class="ind%d" href="#%s">%s</a>' % (indent, anchor, label)
+                     for indent, label, anchor in outline)
+
+
+def CodeOutlineHtml(outline):
+    # type: (List[Tuple[int, str, str]]) -> str
+    """A table of (line number, link), for code."""
+    rows = []
+    for indent, label, anchor in outline:
+        rows.append(
+            '<tr><td class="num">%s</td><td><a class="ind%d" href="#%s">%s</a></td></tr>'
+            % (anchor[1:], indent, anchor, label))  # L12 -> 12
+    return '<table class="outline">\n%s\n</table>' % '\n'.join(rows)
+
+
+def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
+    # type: (str, str, Dict[str, Any], Any, IO[str]) -> None
+    up = '../' * rel_path.count('/')  # How deep are we?
+    css_urls = ['%s%s/src-tree.css' % (up, opts.web_prefix)]
+    html_head.Write(out_f, rel_path, css_urls=css_urls)
+
+    crumbs = cStringIO.StringIO()
+    Breadcrumb(rel_path, crumbs, opts, is_file=True)
+
+    counts = FILE_COUNTS_T.expand(summary)
+    code = '<div class="code"><table>%s</table></div>' % html_frag
+
+    if rel_path.endswith('.md'):
+        outline = OUTLINE_SLOT
+        main = MARKDOWN_MAIN_T % {
+            'rendered': RENDERED_SLOT,
+            'code': counts + code
+        }
+        source_target = '<span id="source"></span>\n'
+    else:
+        with open(rel_path) as f:
+            code_outline = CodeOutline(rel_path, f.readlines())
+        if code_outline:
+            # The line counts go below the outline
+            outline = CodeOutlineHtml(code_outline) + counts
+            main = code
+        else:
+            outline = ''
+            main = counts + code
+        source_target = ''
+
+    out_f.write(
+        FILE_PAGE_T % {
+            'source_target': source_target,
+            'crumbs': crumbs.getvalue(),
+            'links': HomeLinks(opts, up, rel_path=rel_path),
+            'files': FILES_SLOT,
+            'mobile_outline': MOBILE_OUTLINE_T % outline if outline else '',
+            'outline': OUTLINE_T % outline if outline else '',
+            'main': main,
+        })
+
+
 def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
 
     i = 0
@@ -278,33 +409,10 @@ def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
             pass
 
         with open(html_out, 'w') as out_f:
-            title = rel_path
+            WriteFilePage(rel_path, html_frag, summary, opts, out_f)
 
-            # How deep are we?
-            up = '../' * rel_path.count('/')
-            css_urls = ['%s%s/src-tree.css' % (up, opts.web_prefix)]
-            html_head.Write(out_f, title, css_urls=css_urls)
-
-            out_f.write('''
-      <body class="">
-      <p>
-      ''')
-            Breadcrumb(rel_path, out_f, opts, is_file=True)
-            out_f.write(HomeLinks(opts, up, rel_path=rel_path))
-            out_f.write('</p>\n')
-
-            out_f.write(FILE_COUNTS_T.expand(summary))
-
-            out_f.write('<table>')
-            out_f.write(html_frag)
-
-            print('%s lines=%d' % (rel_path, summary['num_lines']),
-                  file=attrs_f)
-
-            out_f.write('''
-        </table>
-      </body>
-    </html>''')
+        print('%s lines=%d' % (rel_path, summary['num_lines']),
+              file=attrs_f)
 
         i += 1
 
@@ -488,6 +596,107 @@ def FixLinks(html_str, rel_dir, root_node):
     return HREF_RE.sub(Repl, html_str)
 
 
+H_RE = re.compile(r'<h([2-4])>(.*?)</h\1>', re.S)
+TAG_RE = re.compile(r'<[^>]+>')
+
+
+def AddHeadingIds(html_str):
+    # type: (str) -> Tuple[str, List[Tuple[int, str, str]]]
+    """Give h2 to h4 an id, and return the outline that links to them."""
+    outline = []  # type: List[Tuple[int, str, str]]
+    seen = set()  # type: Set[str]
+
+    def Repl(m):
+        level = int(m.group(1))
+        inner = m.group(2)
+
+        label = TAG_RE.sub('', inner)  # still HTML, e.g. &amp;
+        anchor = re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-')
+        unique = anchor
+        i = 2
+        while unique in seen:
+            unique = '%s-%d' % (anchor, i)
+            i += 1
+        seen.add(unique)
+
+        outline.append((level - 2, label, unique))
+        return '<h%d id="%s">%s</h%d>' % (level, unique, inner, level)
+
+    return H_RE.sub(Repl, html_str), outline
+
+
+def RenderMarkdown(path, root_node, toc=True):
+    # type: (str, DirNode, bool) -> Tuple[str, List[Tuple[int, str, str]]]
+    """Markdown -> HTML, with links pointing into the tree, and its outline.
+
+    Args:
+      toc: False to drop <div id="toc">, for pages with an outline sidebar
+    """
+    with open(path) as f:
+        md = f.read()
+    if not toc:
+        md = md.replace('<div id="toc">', '<div>')
+    md = PipeTablesToUlTable(md)
+
+    cmark_opts, _ = cmark.Options().parse_args([])
+    html_f = cStringIO.StringIO()
+    try:
+        cmark.Render(cmark_opts, {}, cStringIO.StringIO(md), html_f)
+    except Exception as e:  # e.g. htm8.ParseError from a ul-table
+        log('Error rendering %s: %s', path, e)
+        return '<p>(Error rendering Markdown: %s)</p>' % html.escape(
+            str(e)), []
+
+    return AddHeadingIds(FixLinks(html_f.getvalue(), os.path.dirname(path),
+                                  root_node))
+
+
+def NearbyHtml(node, rel_dir, current):
+    # type: (DirNode, str, str) -> str
+    """The left sidebar of a file page: the dirs and files next to it."""
+    lines = []
+    if rel_dir:
+        lines.append('<a href="../index.html">.. (up)</a>')
+    lines.append('<a class="side-head" href="index.html">%s/</a>' %
+                 html.escape(os.path.basename(rel_dir) or '.'))
+
+    for name in sorted(node.dirs):
+        lines.append('<a class="dir" href="%s/index.html">%s/</a>' %
+                     (html.escape(name, quote=True), html.escape(name)))
+
+    for name in sorted(node.files):
+        if name == current:
+            lines.append('<span class="current">%s</span>' % html.escape(name))
+            continue
+        url = name if node.files[name].get('raw') else name + '.html'
+        lines.append('<a href="%s">%s</a>' %
+                     (html.escape(url, quote=True), html.escape(name)))
+    return '\n'.join(lines)
+
+
+def FillFilePages(node, out_dir, rel_dir, root_node):
+    # type: (DirNode, str, str, DirNode) -> None
+    """Fill in the slots that WriteFilePage() left in a dir's file pages."""
+    for name, attrs in node.files.iteritems():
+        if attrs.get('raw'):
+            continue  # copied, not a page
+
+        page = os.path.join(out_dir, name + '.html')
+        with open(page) as f:
+            s = f.read()
+
+        s = s.replace(FILES_SLOT, NearbyHtml(node, rel_dir, name))
+        if name.endswith('.md'):
+            rendered, outline = RenderMarkdown(os.path.join(rel_dir, name),
+                                               root_node,
+                                               toc=False)
+            s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
+            s = s.replace(RENDERED_SLOT, rendered)
+
+        with open(page, 'w') as f:
+            f.write(s)
+
+
 def WriteReadme(node, rel_dir, root_node, out_f):
     # type: (DirNode, str, DirNode, IO[str]) -> None
     """Render a dir's README.md, README.txt, or README below the listing."""
@@ -501,22 +710,16 @@ def WriteReadme(node, rel_dir, root_node, out_f):
         return
 
     path = os.path.join(rel_dir, name)
-    with open(path) as f:
-        contents = f.read()
 
-    out_f.write('<div id="readme">\n')
+    out_f.write('<div id="readme" class="markdown">\n')
     out_f.write('<div id="readme-name">%s</div>\n' % name)
 
     if name.endswith('.md'):
-        md = PipeTablesToUlTable(contents)
-
-        cmark_opts, _ = cmark.Options().parse_args([])
-        html_f = cStringIO.StringIO()
-        cmark.Render(cmark_opts, {}, cStringIO.StringIO(md), html_f)
-
-        out_f.write(FixLinks(html_f.getvalue(), rel_dir, root_node))
+        rendered, _ = RenderMarkdown(path, root_node)
+        out_f.write(rendered)
     else:
-        out_f.write('<pre>%s</pre>\n' % html.escape(contents))
+        with open(path) as f:
+            out_f.write('<pre>%s</pre>\n' % html.escape(f.read()))
 
     out_f.write('</div>\n')
 
@@ -548,18 +751,18 @@ def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
         css_urls = ['%s/base.css' % prefix, '%s/src-tree.css' % prefix]
         html_head.Write(f, title, css_urls=css_urls)
 
-        f.write('''
-    <body>
-      <p>
-    ''')
+        # Same top bar as file pages, without the Files menu
+        f.write('<body>\n<div class="topbar">\n')
         Breadcrumb(rel_path, f, opts)
         f.write(HomeLinks(opts, base_url))
-        f.write('</p>\n')
+        f.write('</div>\n')
 
         f.write(body)
         WriteReadme(node, rel_path, root_node, f)
 
         f.write('</body>\n</html>')
+
+    FillFilePages(node, out_dir, rel_path, root_node)
 
     # Recursive
     for name, child in node.dirs.iteritems():

@@ -5,6 +5,10 @@ body {
   font-family: Arial, sans-serif;
   color: #444;  /* same as base.css */
 
+  /* Dir pages also load base.css, which has margin: 0 auto.  File pages
+   * don't, so set it here, to put the top bar in the same place. */
+  margin: 0;
+
   /* We've designed with mobile in mind, so disable iPhone's special inflation
    * algorithm - https://developer.mozilla.org/en-US/docs/Web/CSS/text-size-adjust
    */
@@ -69,12 +73,36 @@ td {
   padding-right: 1em;
 }
 
-/* README below a dir listing: narrower than the listing, for readability */
-#readme {
+/* Rendered Markdown: the README below a dir listing, and .md pages.  Narrower
+ * than the listing, for readability. */
+.markdown {
   max-width: 45em;
-  margin: 2em auto 0 auto;  /* centered */
-  border-top: 1px solid #ccc;
+  margin: 0 auto;  /* centered */
   line-height: 1.4;
+}
+
+.markdown table {
+  font-family: inherit;  /* other tables are monospace, for code */
+}
+
+.markdown td {
+  border: 1px solid #ddd;
+  padding: 0.2em 0.5em;
+  vertical-align: top;
+}
+
+.markdown thead {
+  font-weight: bold;
+}
+
+.markdown pre {
+  background-color: #f6f6f6;
+  padding: 0.5em;
+}
+
+#readme {
+  margin-top: 2em;
+  border-top: 1px solid #ccc;
 }
 
 #readme-name {
@@ -84,18 +112,181 @@ td {
   margin: 0.5em 0;
 }
 
-#readme table {
-  font-family: inherit;  /* tables above are monospace, for code */
+/* The top bar of dir and file pages: breadcrumb, Files menu (file pages
+ * only), and links on the right */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5em 1.5em;
+  padding: 0.6em 0;
+  border-bottom: 1px solid #ddd;
+  margin-bottom: 1em;
+  line-height: 1.4;
 }
 
-#readme td {
-  border: 1px solid #ddd;
-  padding: 0.2em 0.5em;
-  vertical-align: top;
+.topbar #home-link {
+  float: none;
+  margin-left: auto;  /* on the right */
+  font-size: medium;
 }
 
-#readme thead {
+/* Files menu: the dirs and files next to this one */
+.files-menu {
+  position: relative;
+  font-size: medium;
+}
+
+.files-menu summary {
+  cursor: pointer;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 0 0.6em;  /* no vertical padding, so the breadcrumb doesn't move */
+}
+
+.files-menu[open] .sidelist {
+  position: absolute;  /* drops down over the page */
+  z-index: 10;
+  margin-top: 0.3em;
+  background-color: white;
+  border: 1px solid #ccc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  padding: 0.6em 1em;
+  min-width: 16em;
+  max-width: 90vw;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+/* File pages: the code or doc, and a Contents sidebar on the right */
+.page:has(> .right) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14em;
+  gap: 2em;
+}
+
+.side {
+  /* Stays in view as you scroll, and scrolls by itself if it's long */
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
+  border-left: 1px solid #ddd;
+  padding-left: 1em;
+}
+
+.side-title {
   font-weight: bold;
+  margin-bottom: 0.3em;
+}
+
+.sidelist {
+  display: flex;
+  flex-direction: column;
+  font-size: medium;
+  line-height: 1.5;
+}
+
+.sidelist .current {
+  font-weight: bold;
+  color: #000;
+}
+
+.sidelist .dir, .sidelist .side-head {
+  font-weight: bold;
+}
+
+/* Code outline: a table of (line number, link) */
+.outline {
+  font-family: inherit;
+}
+.outline td {
+  padding: 0 0.5em 0 0;
+}
+.side #file-counts, .mobile-outline #file-counts {
+  text-align: left;
+  margin-top: 0.8em;
+  color: #666;
+}
+
+.sidelist .ind1 { padding-left: 1.2em; }
+.sidelist .ind2 { padding-left: 2.4em; }
+
+.code {
+  overflow-x: auto;  /* long lines scroll, instead of widening the page */
+}
+
+/* Markdown pages show the rendered doc.  #source, or a line like #L12, shows
+ * the source instead.  #source is at the top of the page, so the top bar stays
+ * in view. */
+#source-view {
+  display: none;
+}
+body:has(#source:target) #source-view, #source-view:has(:target) {
+  display: block;
+}
+body:has(#source:target) #rendered, body:has(#source-view :target) #rendered {
+  display: none;
+}
+
+.tabs {
+  border-bottom: 1px solid #ccc;
+  margin-bottom: 1em;
+}
+.tabs a {
+  display: inline-block;
+  padding: 0.3em 1em;
+  margin-bottom: -1px;  /* the active tab covers the line */
+  border: 1px solid transparent;
+  color: #444;
+}
+/* Rendered is active, unless the source is shown */
+.tabs .tab-rendered,
+body:has(#source:target) .tab-source,
+body:has(#source-view :target) .tab-source {
+  border-color: #ccc;
+  border-bottom-color: white;
+  font-weight: bold;
+}
+body:has(#source:target) .tab-rendered,
+body:has(#source-view :target) .tab-rendered {
+  border-color: transparent;
+  font-weight: normal;
+}
+
+/* Narrow screens: one column, and Contents is a <details> under the top bar.
+ * The page has both; CSS shows one or the other. */
+.mobile-outline {
+  display: none;
+}
+
+@media screen and (max-width: 900px) {
+  .page:has(> .right) {
+    display: block;
+  }
+  .side {
+    display: none;
+  }
+  /* The Files menu drops down across the whole top bar */
+  .topbar {
+    position: relative;
+  }
+  .files-menu {
+    position: static;
+  }
+  .files-menu[open] .sidelist {
+    left: 0;
+    right: 0;
+    max-width: none;
+  }
+  .mobile-outline {
+    display: block;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 0.3em 0.6em;
+    margin-bottom: 1em;
+  }
 }
 
 .listing {

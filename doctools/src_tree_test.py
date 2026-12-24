@@ -69,5 +69,34 @@ After
             self.assertEqual('<a href="%s">x</a>' % expected, actual, href)
 
 
+    def testCodeOutline(self):
+        lines = [
+            'class Foo(object):\n',
+            '    def __init__(self):\n',
+            '        def Nested():\n',
+            '            pass\n',
+            'def Bar():\n',
+            '    def Nested():\n',
+            '        pass\n',
+        ]
+        self.assertEqual([(0, 'Foo', 'L1'), (1, '__init__()', 'L2'),
+                          (0, 'Bar()', 'L5')],
+                         src_tree.CodeOutline('x.py', lines))
+
+        lines = ['f() {\n', '  g() { echo; }\n', 'my-func() {\n']
+        self.assertEqual([(0, 'f', 'L1'), (0, 'my-func', 'L3')],
+                         src_tree.CodeOutline('x.sh', lines))
+
+        self.assertEqual([], src_tree.CodeOutline('x.cc', lines))
+
+    def testAddHeadingIds(self):
+        h, outline = src_tree.AddHeadingIds(
+            '<h1>Title</h1>\n<h2>A <code>b</code></h2>\n<h3>A b</h3>\n')
+        self.assertEqual(
+            '<h1>Title</h1>\n<h2 id="a-b">A <code>b</code></h2>\n'
+            '<h3 id="a-b-2">A b</h3>\n', h)
+        self.assertEqual([(0, 'A b', 'a-b'), (1, 'A b', 'a-b-2')], outline)
+
+
 if __name__ == '__main__':
     unittest.main()
