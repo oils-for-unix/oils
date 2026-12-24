@@ -283,7 +283,7 @@ OUTLINE_T = '<aside class="side right"><div class="side-inner"><div class="side-
 # Markdown is rendered by default; #source, or a line like #L12, shows the
 # source.  See web/src-tree.css.
 MARKDOWN_MAIN_T = '''\
-<div class="tabs"><a class="tab-rendered" href="#">Rendered</a><a class="tab-source" href="#source">Source</a></div>
+<div class="view-switch"><a class="view-rendered" href="#">Rendered</a> | <a class="view-source" href="#source">Source</a></div>
 <div id="rendered" class="markdown">%(rendered)s</div>
 <div id="source-view">
 %(code)s

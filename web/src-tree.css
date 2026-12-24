@@ -252,29 +252,18 @@ body:has(#source:target) #rendered, body:has(#source-view :target) #rendered {
   display: none;
 }
 
-.tabs {
-  border-bottom: 1px solid #ccc;
-  margin-bottom: 1em;
+/* Rendered | Source, on the right in small text, like the links in the top
+   bar.  The current view is plain text; the other is a link. */
+.view-switch {
+  text-align: right;
+  font-size: small;
+  color: #666;
+  margin-bottom: 0.5em;
 }
-.tabs a {
-  display: inline-block;
-  padding: 0.3em 1em;
-  margin-bottom: -1px;  /* the active tab covers the line */
-  border: 1px solid transparent;
+body:not(:has(#source:target, #source-view :target)) .view-rendered,
+body:has(#source:target, #source-view :target) .view-source {
   color: #444;
-}
-/* Rendered is active, unless the source is shown */
-.tabs .tab-rendered,
-body:has(#source:target) .tab-source,
-body:has(#source-view :target) .tab-source {
-  border-color: #ccc;
-  border-bottom-color: white;
-  font-weight: bold;
-}
-body:has(#source:target) .tab-rendered,
-body:has(#source-view :target) .tab-rendered {
-  border-color: transparent;
-  font-weight: normal;
+  cursor: default;
 }
 
 /* Narrow screens: one column, and the Outline is a <details> under the top
