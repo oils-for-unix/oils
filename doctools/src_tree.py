@@ -32,6 +32,7 @@ from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
 
 from doctools.util import log
 from doctools import cmark
+from doctools import github_table
 from doctools import html_head
 from test import wild_report
 from vendor import jsontemplate
@@ -245,20 +246,18 @@ def ReadFragments(in_f):
         yield path, html_frag, summary
 
 
-# A file page has a top bar with the breadcrumb and a Files menu, then the code
-# or doc, with a Contents sidebar.  WriteFilePage() leaves these slots for
-# WriteDirsHtml() to fill in, because they need the whole tree.
-FILES_SLOT = '<!-- src-tree: files -->'
-OUTLINE_SLOT = '<!-- src-tree: outline -->'  # only Markdown
+# A file page has the same top bar as a dir page, then the code or doc, with a
+# Contents sidebar.  For Markdown, WriteFilePage() leaves these slots for
+# WriteDirsHtml() to fill in, because rendering links needs the whole tree.
+OUTLINE_SLOT = '<!-- src-tree: outline -->'
 RENDERED_SLOT = '<!-- src-tree: rendered -->'
 
 # On narrow screens, Contents is a <details> under the top bar instead of a
-# sidebar.  The top bar is the same as on dir pages, plus the Files menu.
+# sidebar.
 FILE_PAGE_T = '''\
 <body>
 %(source_target)s<div class="topbar">
-%(crumbs)s<details class="files-menu"><summary>&#9776; Files</summary><nav class="sidelist">%(files)s</nav></details>
-%(links)s</div>
+%(crumbs)s%(links)s</div>
 %(mobile_outline)s
 <div class="page">
   <main>
@@ -369,7 +368,6 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
             'source_target': source_target,
             'crumbs': crumbs.getvalue(),
             'links': HomeLinks(opts, up, rel_path=rel_path),
-            'files': FILES_SLOT,
             'mobile_outline': MOBILE_OUTLINE_T % outline if outline else '',
             'outline': OUTLINE_T % outline if outline else '',
             'main': main,
@@ -492,59 +490,6 @@ def MakeTree(stdin, root_node):
 
 README_NAMES = ['README.md', 'README.txt', 'README']
 
-# The cells of a GitHub table, like | a | b |, or its delimiter row |---|---|
-PIPE_ROW_RE = re.compile(r'^\s*\|')
-DELIM_ROW_RE = re.compile(r'^\s*\|?(\s*:?-+:?\s*\|)*\s*:?-+:?\s*\|?\s*$')
-
-
-def _PipeCells(line):
-    # type: (str) -> List[str]
-    line = line.strip()
-    if line.startswith('|'):
-        line = line[1:]
-    if line.endswith('|') and not line.endswith('\\|'):
-        line = line[:-1]
-
-    cells = []
-    for cell in re.split(r'(?<!\\)\|', line):  # split on | but not \|
-        cell = cell.strip().replace('\\|', '|')
-        # In CommonMark, an empty list item can't interrupt a paragraph like
-        # '- thead'
-        cells.append(cell or '&nbsp;')
-    return cells
-
-
-def PipeTablesToUlTable(md):
-    # type: (str) -> str
-    """Convert GitHub tables to ul-table, which our cmark.py understands.
-
-    cmark 0.29 doesn't have GitHub tables, but READMEs of other repos use them.
-    The cells of a ul-table are still Markdown.
-    """
-    lines = md.splitlines()
-    out = []  # type: List[str]
-    n = len(lines)
-    i = 0
-    while i < n:
-        line = lines[i]
-        if (PIPE_ROW_RE.match(line) and i + 1 < n and
-                DELIM_ROW_RE.match(lines[i + 1])):
-            out.extend(['<table>', '', '- thead'])
-            out.extend('  - %s' % c for c in _PipeCells(line))
-            i += 2  # skip the delimiter row
-
-            while i < n and PIPE_ROW_RE.match(lines[i]):
-                out.append('- tr')
-                out.extend('  - %s' % c for c in _PipeCells(lines[i]))
-                i += 1
-            out.extend(['', '</table>', ''])
-            continue
-
-        out.append(line)
-        i += 1
-    return '\n'.join(out) + '\n'
-
-
 def _Lookup(root_node, path):
     # type: (DirNode, str) -> Tuple[Optional[DirNode], Optional[Dict[str, str]]]
     """Find a path in the tree.
@@ -636,7 +581,7 @@ def RenderMarkdown(path, root_node, toc=True):
         md = f.read()
     if not toc:
         md = md.replace('<div id="toc">', '<div>')
-    md = PipeTablesToUlTable(md)
+    md = github_table.ToUlTable(md)
 
     cmark_opts, _ = cmark.Options().parse_args([])
     html_f = cStringIO.StringIO()
@@ -651,47 +596,22 @@ def RenderMarkdown(path, root_node, toc=True):
                                   root_node))
 
 
-def NearbyHtml(node, rel_dir, current):
-    # type: (DirNode, str, str) -> str
-    """The left sidebar of a file page: the dirs and files next to it."""
-    lines = []
-    if rel_dir:
-        lines.append('<a href="../index.html">.. (up)</a>')
-    lines.append('<a class="side-head" href="index.html">%s/</a>' %
-                 html.escape(os.path.basename(rel_dir) or '.'))
-
-    for name in sorted(node.dirs):
-        lines.append('<a class="dir" href="%s/index.html">%s/</a>' %
-                     (html.escape(name, quote=True), html.escape(name)))
-
-    for name in sorted(node.files):
-        if name == current:
-            lines.append('<span class="current">%s</span>' % html.escape(name))
-            continue
-        url = name if node.files[name].get('raw') else name + '.html'
-        lines.append('<a href="%s">%s</a>' %
-                     (html.escape(url, quote=True), html.escape(name)))
-    return '\n'.join(lines)
-
-
 def FillFilePages(node, out_dir, rel_dir, root_node):
     # type: (DirNode, str, str, DirNode) -> None
-    """Fill in the slots that WriteFilePage() left in a dir's file pages."""
+    """Fill in the slots that WriteFilePage() left in a dir's Markdown pages."""
     for name, attrs in node.files.iteritems():
-        if attrs.get('raw'):
-            continue  # copied, not a page
+        if not name.endswith('.md') or attrs.get('raw'):
+            continue  # no slots, or copied and not a page
 
         page = os.path.join(out_dir, name + '.html')
         with open(page) as f:
             s = f.read()
 
-        s = s.replace(FILES_SLOT, NearbyHtml(node, rel_dir, name))
-        if name.endswith('.md'):
-            rendered, outline = RenderMarkdown(os.path.join(rel_dir, name),
-                                               root_node,
-                                               toc=False)
-            s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
-            s = s.replace(RENDERED_SLOT, rendered)
+        rendered, outline = RenderMarkdown(os.path.join(rel_dir, name),
+                                           root_node,
+                                           toc=False)
+        s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
+        s = s.replace(RENDERED_SLOT, rendered)
 
         with open(page, 'w') as f:
             f.write(s)

@@ -112,8 +112,7 @@ td {
   margin: 0.5em 0;
 }
 
-/* The top bar of dir and file pages: breadcrumb, Files menu (file pages
- * only), and links on the right */
+/* The top bar of dir and file pages: the breadcrumb, and links on the right */
 .topbar {
   display: flex;
   flex-wrap: wrap;
@@ -129,33 +128,6 @@ td {
   float: none;
   margin-left: auto;  /* on the right */
   font-size: medium;
-}
-
-/* Files menu: the dirs and files next to this one */
-.files-menu {
-  position: relative;
-  font-size: medium;
-}
-
-.files-menu summary {
-  cursor: pointer;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  padding: 0 0.6em;  /* no vertical padding, so the breadcrumb doesn't move */
-}
-
-.files-menu[open] .sidelist {
-  position: absolute;  /* drops down over the page */
-  z-index: 10;
-  margin-top: 0.3em;
-  background-color: white;
-  border: 1px solid #ccc;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  padding: 0.6em 1em;
-  min-width: 16em;
-  max-width: 90vw;
-  max-height: 70vh;
-  overflow-y: auto;
 }
 
 /* File pages: the code or doc, and a Contents sidebar on the right */
@@ -186,15 +158,6 @@ td {
   flex-direction: column;
   font-size: medium;
   line-height: 1.5;
-}
-
-.sidelist .current {
-  font-weight: bold;
-  color: #000;
-}
-
-.sidelist .dir, .sidelist .side-head {
-  font-weight: bold;
 }
 
 /* Code outline: a table of (line number, link) */
@@ -267,18 +230,6 @@ body:has(#source-view :target) .tab-rendered {
   }
   .side {
     display: none;
-  }
-  /* The Files menu drops down across the whole top bar */
-  .topbar {
-    position: relative;
-  }
-  .files-menu {
-    position: static;
-  }
-  .files-menu[open] .sidelist {
-    left: 0;
-    right: 0;
-    max-width: none;
   }
   .mobile-outline {
     display: block;

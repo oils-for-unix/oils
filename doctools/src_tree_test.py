@@ -8,43 +8,6 @@ from doctools import src_tree  # module under test
 
 class SrcTreeTest(unittest.TestCase):
 
-    def testPipeTablesToUlTable(self):
-        md = '''\
-Before
-
-| File | What |
-|---|---|
-| [a.py](a.py) | does \\| things |
-|  | empty first cell |
-
-After
-'''
-        expected = '''\
-Before
-
-<table>
-
-- thead
-  - File
-  - What
-- tr
-  - [a.py](a.py)
-  - does | things
-- tr
-  - &nbsp;
-  - empty first cell
-
-</table>
-
-
-After
-'''
-        self.assertEqual(expected, src_tree.PipeTablesToUlTable(md))
-
-        # Not a table without the delimiter row
-        md = '| a | b |\n| c | d |\n'
-        self.assertEqual(md, src_tree.PipeTablesToUlTable(md))
-
     def testFixLinks(self):
         root = src_tree.DirNode()
         src_tree.UpdateNodes(root, ['pglu', 'plan.py'], {'lines': '10'})
