@@ -67,6 +67,12 @@ def ParseSiteOpts(argv):
     p.add_option('--root-name',
                  default='OILS',
                  help='Name of the root dir in breadcrumbs')
+    p.add_option('--pipe-table-compat',
+                 action='store_true',
+                 default=False,
+                 help='Convert pipe tables like | a | b | in Markdown '
+                 '(doctools/pipe_table_compat.py)')
+
     p.add_option('--git-url',
                  default='https://github.com/oilshell/oil/blob/master/%s',
                  help='URL of a file in the repo; %s is its path.  Empty for '
@@ -74,16 +80,12 @@ def ParseSiteOpts(argv):
     p.add_option('--git-anchor',
                  default='View on Github',
                  help='Anchor text of the --git-url link')
+
     p.add_option('--nav-url',
                  default='/',
                  help='Link at the top right of every page.  A relative URL '
                  'is relative to the root of the tree, e.g. .. for the dir '
                  'containing it.  Empty for no link')
-    p.add_option('--pipe-table-compat',
-                 action='store_true',
-                 default=False,
-                 help='Convert pipe tables like | a | b | in Markdown '
-                 '(doctools/pipe_table_compat.py)')
     p.add_option('--nav-anchor',
                  default='oils.pub',
                  help='Anchor text of the --nav-url link')
