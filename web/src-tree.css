@@ -17,7 +17,9 @@ body {
   -webkit-text-size-adjust: none;
 }
 
-/* Arbitrary threshold of 1000 pixels */
+/* Arbitrary threshold of 1000 pixels.  This is the only one in this file:
+   phones and small tablets below it, desktop above it.  (base.css uses 800
+   pixels, but we override what it sets.) */
 
 @media screen and (max-width: 1000px) {
   body {
@@ -268,13 +270,36 @@ body:has(#source-view :target) .tab-rendered {
   font-weight: normal;
 }
 
-/* Narrow screens: one column, and Contents is a <details> under the top bar.
- * The page has both; CSS shows one or the other. */
+/* Narrow screens: one column, and the Outline is a <details> under the top
+ * bar.  The page has both; CSS shows one or the other. */
 .mobile-outline {
   display: none;
 }
 
-@media screen and (max-width: 900px) {
+/* Desktop: the top bar stays in view as you scroll.  On phones it can wrap to
+   several lines, so it would take too much of the screen. */
+@media screen and (min-width: 1001px) {
+  html {
+    --topbar-height: 3em;  /* about one line, with padding */
+    scroll-padding-top: 3.5em;  /* so #L12 and #heading aren't under it */
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: white;
+    /* Paint white over the body's padding too, so the right column's color
+       doesn't show beside it */
+    box-shadow: 0 0 0 100vmax white;
+    clip-path: inset(0 -100vmax);
+  }
+  .side-inner {
+    top: var(--topbar-height);
+    max-height: calc(100vh - var(--topbar-height));
+  }
+}
+
+@media screen and (max-width: 1000px) {
   .page:has(> .right) {
     display: block;
   }
