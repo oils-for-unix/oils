@@ -189,15 +189,22 @@ td {
   background-color: var(--side-bg);
   box-shadow: 0 0 0 100vmax var(--side-bg);
   clip-path: inset(-1em -100vmax -100vmax 0);  /* -1em: up to the top bar */
-  padding-left: 1em;
 }
 
-/* Stays in view as you scroll, and scrolls by itself if it's long */
+/* Stays in view as you scroll, and scrolls by itself if it's long.  Its
+   scrollbar is on the left edge of the column, away from the page's scrollbar:
+   rtl puts it there, and ltr on the children keeps the text normal. */
 .side-inner {
   position: sticky;
   top: 0;
   max-height: 100vh;
   overflow-y: auto;
+  direction: rtl;
+  scrollbar-width: thin;
+  padding: 0 1em;
+}
+.side-inner > * {
+  direction: ltr;
 }
 
 .side-title {
@@ -292,6 +299,10 @@ body:has(#source-view :target) .tab-rendered {
        doesn't show beside it */
     box-shadow: 0 0 0 100vmax white;
     clip-path: inset(0 -100vmax);
+  }
+  .side {
+    /* Use the body's 3em of padding on the right, for long names */
+    margin-right: -3em;
   }
   .side-inner {
     top: var(--topbar-height);
