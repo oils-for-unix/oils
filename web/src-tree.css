@@ -108,6 +108,13 @@ td {
 .markdown table.front-matter {
   border-collapse: collapse;
   color: darkblue;
+  /* on the right, on a gray background */
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-left: auto;
+  background-color: #f2f2f2;
+  padding: 0.5em 1em;
 }
 
 .markdown table.front-matter th,
