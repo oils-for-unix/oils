@@ -103,6 +103,30 @@ td {
   font-weight: bold;
 }
 
+/* Front matter: vertical lines between columns show which value goes with
+   which name.  Not boxes. */
+.markdown table.front-matter {
+  border-collapse: collapse;
+  color: darkblue;
+}
+
+.markdown table.front-matter th,
+.markdown table.front-matter td {
+  border: none;
+  text-align: left;
+  padding: 0.1em 1em;
+}
+
+.markdown table.front-matter th + th,
+.markdown table.front-matter td + td {
+  border-left: 1px solid darkblue;
+}
+
+.markdown table.front-matter th:first-child,
+.markdown table.front-matter td:first-child {
+  padding-left: 0;
+}
+
 .markdown pre {
   background-color: #f6f6f6;
   padding: 0.5em;
