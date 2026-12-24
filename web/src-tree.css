@@ -69,6 +69,35 @@ td {
   padding-right: 1em;
 }
 
+/* README below a dir listing: narrower than the listing, for readability */
+#readme {
+  max-width: 45em;
+  margin: 2em auto 0 auto;  /* centered */
+  border-top: 1px solid #ccc;
+  line-height: 1.4;
+}
+
+#readme-name {
+  text-align: right;
+  font-family: monospace;
+  color: #666;
+  margin: 0.5em 0;
+}
+
+#readme table {
+  font-family: inherit;  /* tables above are monospace, for code */
+}
+
+#readme td {
+  border: 1px solid #ddd;
+  padding: 0.2em 0.5em;
+  vertical-align: top;
+}
+
+#readme thead {
+  font-weight: bold;
+}
+
 .listing {
   /* Long filenames like those in spec/ can wrap, but that seems OK */
   column-width: 12em;

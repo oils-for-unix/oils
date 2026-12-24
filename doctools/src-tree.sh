@@ -233,7 +233,8 @@ highlight-other-repo() {
   classify $work_dir < $work_dir/manifest.txt
 
   local -a flags=(
-    --web-prefix _web --root-name "$root_name" --git-url '' --home-url ''
+    --web-prefix _web --root-name "$root_name" --git-url ''
+    --nav-url .. --nav-anchor Up
   )
 
   # micro_syntax and src_tree.py read paths relative to the repo

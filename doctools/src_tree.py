@@ -6,7 +6,6 @@ TODO:
 - dir listing:
   - should have columns
   - or add line counts, and file counts?
-  - render README.md - would be nice
 
 - Could use JSON Template {.template} like test/wild_report.py
   - for consistent header and all that
@@ -17,9 +16,11 @@ AUTO
 """
 from __future__ import print_function
 
+import cStringIO
 import json
 import optparse
 import os
+import re
 import shutil
 import sys
 try:
@@ -27,9 +28,10 @@ try:
 except ImportError:
     import cgi as html  # type: ignore
 
-from vendor.typing import Any, IO, List, Optional
+from vendor.typing import Any, Dict, IO, List, Optional, Tuple
 
 from doctools.util import log
+from doctools import cmark
 from doctools import html_head
 from test import wild_report
 from vendor import jsontemplate
@@ -70,10 +72,14 @@ def ParseSiteOpts(argv):
     p.add_option('--git-anchor',
                  default='View on Github',
                  help='Anchor text of the --git-url link')
-    p.add_option('--home-url', default='/', help='Empty for no link')
-    p.add_option('--home-anchor',
+    p.add_option('--nav-url',
+                 default='/',
+                 help='Link at the top right of every page.  A relative URL '
+                 'is relative to the root of the tree, e.g. .. for the dir '
+                 'containing it.  Empty for no link')
+    p.add_option('--nav-anchor',
                  default='oils.pub',
-                 help='Anchor text of the --home-url link')
+                 help='Anchor text of the --nav-url link')
 
     opts, args = p.parse_args(argv)
     if args:
@@ -81,17 +87,24 @@ def ParseSiteOpts(argv):
     return opts
 
 
-def HomeLinks(opts, rel_path=None):
-    # type: (Any, Optional[str]) -> str
-    """Links to the source of a file, and to the home page."""
+def HomeLinks(opts, up, rel_path=None):
+    # type: (Any, str, Optional[str]) -> str
+    """Links to the source of a file, and the --nav-url.
+
+    Args:
+      up: relative URL of the root of the tree, like ../../
+    """
     links = []
     if rel_path is not None and opts.git_url:
         url = opts.git_url % rel_path
         links.append('<a href="%s">%s</a>' % (html.escape(
             url, quote=True), html.escape(opts.git_anchor)))
-    if opts.home_url:
+    if opts.nav_url:
+        url = opts.nav_url
+        if not url.startswith('/') and ':' not in url:  # relative
+            url = up + url
         links.append('<a href="%s">%s</a>' % (html.escape(
-            opts.home_url, quote=True), html.escape(opts.home_anchor)))
+            url, quote=True), html.escape(opts.nav_anchor)))
     if not links:
         return ''
     return '<span id="home-link">\n  %s\n</span>\n' % '\n  |\n  '.join(links)
@@ -140,8 +153,6 @@ LISTING_T = T("""\
   {.end}
 </div>
 {.end}
-
-</body>
 """)
 
 FILE_COUNTS_T = T("""\
@@ -279,7 +290,7 @@ def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
       <p>
       ''')
             Breadcrumb(rel_path, out_f, opts, is_file=True)
-            out_f.write(HomeLinks(opts, rel_path=rel_path))
+            out_f.write(HomeLinks(opts, up, rel_path=rel_path))
             out_f.write('</p>\n')
 
             out_f.write(FILE_COUNTS_T.expand(summary))
@@ -371,7 +382,146 @@ def MakeTree(stdin, root_node):
         UpdateNodes(root_node, path_parts, attrs)
 
 
-def WriteDirsHtml(node, out_dir, opts, rel_path='', base_url=''):
+README_NAMES = ['README.md', 'README.txt', 'README']
+
+# The cells of a GitHub table, like | a | b |, or its delimiter row |---|---|
+PIPE_ROW_RE = re.compile(r'^\s*\|')
+DELIM_ROW_RE = re.compile(r'^\s*\|?(\s*:?-+:?\s*\|)*\s*:?-+:?\s*\|?\s*$')
+
+
+def _PipeCells(line):
+    # type: (str) -> List[str]
+    line = line.strip()
+    if line.startswith('|'):
+        line = line[1:]
+    if line.endswith('|') and not line.endswith('\\|'):
+        line = line[:-1]
+
+    cells = []
+    for cell in re.split(r'(?<!\\)\|', line):  # split on | but not \|
+        cell = cell.strip().replace('\\|', '|')
+        # In CommonMark, an empty list item can't interrupt a paragraph like
+        # '- thead'
+        cells.append(cell or '&nbsp;')
+    return cells
+
+
+def PipeTablesToUlTable(md):
+    # type: (str) -> str
+    """Convert GitHub tables to ul-table, which our cmark.py understands.
+
+    cmark 0.29 doesn't have GitHub tables, but READMEs of other repos use them.
+    The cells of a ul-table are still Markdown.
+    """
+    lines = md.splitlines()
+    out = []  # type: List[str]
+    n = len(lines)
+    i = 0
+    while i < n:
+        line = lines[i]
+        if (PIPE_ROW_RE.match(line) and i + 1 < n and
+                DELIM_ROW_RE.match(lines[i + 1])):
+            out.extend(['<table>', '', '- thead'])
+            out.extend('  - %s' % c for c in _PipeCells(line))
+            i += 2  # skip the delimiter row
+
+            while i < n and PIPE_ROW_RE.match(lines[i]):
+                out.append('- tr')
+                out.extend('  - %s' % c for c in _PipeCells(lines[i]))
+                i += 1
+            out.extend(['', '</table>', ''])
+            continue
+
+        out.append(line)
+        i += 1
+    return '\n'.join(out) + '\n'
+
+
+def _Lookup(root_node, path):
+    # type: (DirNode, str) -> Tuple[Optional[DirNode], Optional[Dict[str, str]]]
+    """Find a path in the tree.
+
+    Returns (dir node, None) for a dir, (None, attrs) for a file, or (None,
+    None) if it's not in the tree.
+    """
+    if path == '.':
+        return root_node, None
+
+    parts = path.split('/')
+    node = root_node
+    for part in parts[:-1]:
+        node = node.dirs.get(part)
+        if node is None:
+            return None, None
+
+    last = parts[-1]
+    if last in node.dirs:
+        return node.dirs[last], None
+    return None, node.files.get(last)
+
+
+# Relative links, not http://, mailto:, or #anchor
+HREF_RE = re.compile(r'href="([^"#:]+)(#[^"]*)?"')
+
+
+def FixLinks(html_str, rel_dir, root_node):
+    # type: (str, str, DirNode) -> str
+    """Point the relative links of a README at pages in the tree.
+
+    plan.py -> plan.py.html, and doc/ -> doc/index.html
+    """
+
+    def Repl(m):
+        href = m.group(1)
+        frag = m.group(2) or ''
+
+        path = os.path.normpath(os.path.join(rel_dir, href))
+        dir_node, attrs = _Lookup(root_node, path)
+        if dir_node is not None:
+            href = href.rstrip('/') + '/index.html'
+        elif attrs is not None and not attrs.get('raw'):
+            href += '.html'
+        # else it's a raw file, or not in the tree; leave it alone
+
+        return 'href="%s%s"' % (href, frag)
+
+    return HREF_RE.sub(Repl, html_str)
+
+
+def WriteReadme(node, rel_dir, root_node, out_f):
+    # type: (DirNode, str, DirNode, IO[str]) -> None
+    """Render a dir's README.md, README.txt, or README below the listing."""
+    name = None  # type: Optional[str]
+    for candidate in README_NAMES:
+        attrs = node.files.get(candidate)
+        if attrs is not None and not attrs.get('raw'):
+            name = candidate
+            break
+    if name is None:
+        return
+
+    path = os.path.join(rel_dir, name)
+    with open(path) as f:
+        contents = f.read()
+
+    out_f.write('<div id="readme">\n')
+    out_f.write('<div id="readme-name">%s</div>\n' % name)
+
+    if name.endswith('.md'):
+        md = PipeTablesToUlTable(contents)
+
+        cmark_opts, _ = cmark.Options().parse_args([])
+        html_f = cStringIO.StringIO()
+        cmark.Render(cmark_opts, {}, cStringIO.StringIO(md), html_f)
+
+        out_f.write(FixLinks(html_f.getvalue(), rel_dir, root_node))
+    else:
+        out_f.write('<pre>%s</pre>\n' % html.escape(contents))
+
+    out_f.write('</div>\n')
+
+
+def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
     #log('WriteDirectory %s %s %s', out_dir, rel_path, base_url)
 
     files = []
@@ -403,12 +553,13 @@ def WriteDirsHtml(node, out_dir, opts, rel_path='', base_url=''):
       <p>
     ''')
         Breadcrumb(rel_path, f, opts)
-        f.write(HomeLinks(opts))
+        f.write(HomeLinks(opts, base_url))
         f.write('</p>\n')
 
         f.write(body)
+        WriteReadme(node, rel_path, root_node, f)
 
-        f.write('</html>')
+        f.write('</body>\n</html>')
 
     # Recursive
     for name, child in node.dirs.iteritems():
@@ -418,6 +569,7 @@ def WriteDirsHtml(node, out_dir, opts, rel_path='', base_url=''):
         WriteDirsHtml(child,
                       child_out,
                       opts,
+                      root_node,
                       rel_path=child_rel,
                       base_url=child_base)
 
@@ -508,7 +660,7 @@ def main(argv):
         if 0:
             DebugPrint(root_node)
 
-        WriteDirsHtml(root_node, out_dir, opts)
+        WriteDirsHtml(root_node, out_dir, opts, root_node)
 
     else:
         raise RuntimeError('Invalid action %r' % action)
