@@ -56,6 +56,7 @@ pre {
   overflow: auto;
 }
 
+/* For pages without a .topbar, like spec/*.test.sh.html from SpecFiles() */
 #home-link {
   float: right;  /* to the right of the breadcrumb */
 }
@@ -87,6 +88,8 @@ td {
   line-height: 1.4;
 }
 
+/* .topbar is a flexbox, and margin-left: auto pushes this link to the right.
+   It's a newer way to do what the float above does. */
 .topbar #home-link {
   float: none;
   margin-left: auto;  /* on the right */

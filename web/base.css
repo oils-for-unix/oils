@@ -83,7 +83,7 @@ ol { padding-left: 1.2em; }
 .col4-right td:nth-child(4),
 .col5-right td:nth-child(5),
 .col6-right td:nth-child(6),
-.col6-right td:nth-child(7),
-.col6-right td:nth-child(8) {
+.col7-right td:nth-child(7),
+.col8-right td:nth-child(8) {
   text-align: right
 }
