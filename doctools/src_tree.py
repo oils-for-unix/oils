@@ -353,11 +353,10 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
     code = '<div class="code"><table>%s</table></div>' % html_frag
 
     if rel_path.endswith('.md'):
-        outline = OUTLINE_SLOT
-        main = MARKDOWN_MAIN_T % {
-            'rendered': RENDERED_SLOT,
-            'code': counts + code
-        }
+        # Like code, the line counts go below the outline.  CSS shows them
+        # with the source.
+        outline = OUTLINE_SLOT + counts
+        main = MARKDOWN_MAIN_T % {'rendered': RENDERED_SLOT, 'code': code}
         source_target = '<span id="source"></span>\n'
     else:
         with open(rel_path) as f:

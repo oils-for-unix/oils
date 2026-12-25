@@ -256,14 +256,20 @@ body:has(#source:target) #rendered, body:has(#source-view :target) #rendered {
    bar.  The current view is plain text; the other is a link. */
 .view-switch {
   text-align: right;
-  font-size: small;
+  font-size: medium;  /* like .topbar #home-link */
   color: #666;
   margin-bottom: 0.5em;
 }
 body:not(:has(#source:target, #source-view :target)) .view-rendered,
 body:has(#source:target, #source-view :target) .view-source {
   color: #444;
+  font-weight: bold;
   cursor: default;
+}
+
+/* The line counts in a Markdown page's outline are about the source */
+body:has(#source):not(:has(#source:target, #source-view :target)) #file-counts {
+  display: none;
 }
 
 /* Narrow screens: one column, and the Outline is a <details> under the top
