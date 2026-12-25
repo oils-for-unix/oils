@@ -284,7 +284,7 @@ OUTLINE_T = '<aside class="side right"><div class="side-inner"><div class="side-
 # source.  See web/src-tree.css.
 MARKDOWN_MAIN_T = '''\
 <div class="view-switch"><a class="view-rendered" href="#">Rendered</a> | <a class="view-source" href="#source">Source</a></div>
-<div id="rendered" class="markdown">%(rendered)s</div>
+<div id="rendered" class="rendered-md">%(rendered)s</div>
 <div id="source-view">
 %(code)s
 </div>
@@ -344,6 +344,8 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
     # type: (str, str, Dict[str, Any], Any, IO[str]) -> None
     up = '../' * rel_path.count('/')  # How deep are we?
     css_urls = ['%s%s/src-tree.css' % (up, opts.web_prefix)]
+    if rel_path.endswith('.md'):
+        css_urls.append('%s%s/src-tree-md.css' % (up, opts.web_prefix))
     html_head.Write(out_f, rel_path, css_urls=css_urls)
 
     crumbs = cStringIO.StringIO()
@@ -648,21 +650,26 @@ def FillFilePages(node, out_dir, rel_dir, root_node, opts):
             f.write(s)
 
 
+def ReadmeName(node):
+    # type: (DirNode) -> Optional[str]
+    """README.md, README.txt, or README, if the dir has one."""
+    for name in README_NAMES:
+        attrs = node.files.get(name)
+        if attrs is not None and not attrs.get('raw'):
+            return name
+    return None
+
+
 def WriteReadme(node, rel_dir, root_node, opts, out_f):
     # type: (DirNode, str, DirNode, Any, IO[str]) -> None
     """Render a dir's README.md, README.txt, or README below the listing."""
-    name = None  # type: Optional[str]
-    for candidate in README_NAMES:
-        attrs = node.files.get(candidate)
-        if attrs is not None and not attrs.get('raw'):
-            name = candidate
-            break
+    name = ReadmeName(node)
     if name is None:
         return
 
     path = os.path.join(rel_dir, name)
 
-    out_f.write('<div id="readme" class="markdown">\n')
+    out_f.write('<div id="readme" class="rendered-md">\n')
     out_f.write('<div id="readme-name">%s</div>\n' % name)
 
     if name.endswith('.md'):
@@ -700,6 +707,8 @@ def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
         title = '%s - Listing' % rel_path
         prefix = base_url + opts.web_prefix
         css_urls = ['%s/base.css' % prefix, '%s/src-tree.css' % prefix]
+        if ReadmeName(node) is not None:
+            css_urls.append('%s/src-tree-md.css' % prefix)
         html_head.Write(f, title, css_urls=css_urls)
 
         # Same top bar as file pages, without the Files menu

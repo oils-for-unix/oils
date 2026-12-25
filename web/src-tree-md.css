@@ -1,0 +1,74 @@
+/* For doctools/src_tree.py: rendered Markdown, on .md pages and in the README
+ * below a dir listing.  Loaded after src-tree.css.  */
+
+/* Narrower than the listing, for readability */
+.rendered-md {
+  max-width: 45em;
+  margin: 0 auto;  /* centered */
+  line-height: 1.4;
+}
+
+.rendered-md table {
+  font-family: inherit;  /* other tables are monospace, for code */
+}
+
+.rendered-md td {
+  border: 1px solid #ddd;
+  padding: 0.2em 0.5em;
+  vertical-align: top;
+}
+
+.rendered-md thead {
+  font-weight: bold;
+}
+
+.rendered-md pre {
+  background-color: #f6f6f6;
+  padding: 0.5em;
+}
+
+/* Front matter, as a table like Github's: names in the header, values below.
+   Vertical lines between columns show which value goes with which name. */
+.rendered-md table.front-matter {
+  /* on the right, on a gray background */
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 1em auto;
+  overflow-x: auto;  /* it may be wide */
+  padding: 0.5em 1em;
+  background-color: #f2f2f2;
+  color: darkblue;
+  font-size: small;
+}
+
+.rendered-md table.front-matter th,
+.rendered-md table.front-matter td {
+  border: none;
+  text-align: left;
+  padding: 0.1em 1em;
+}
+
+.rendered-md table.front-matter th + th,
+.rendered-md table.front-matter td + td {
+  border-left: 1px solid darkblue;
+}
+
+.rendered-md table.front-matter th:first-child,
+.rendered-md table.front-matter td:first-child {
+  padding-left: 0;
+}
+
+/* The README below a dir listing */
+#readme {
+  margin-top: 2em;
+  border-top: 1px solid #ccc;
+}
+
+#readme-name {
+  text-align: right;
+  font-family: monospace;
+  color: #666;
+  margin: 0.5em 0;
+}

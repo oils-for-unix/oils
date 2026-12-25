@@ -220,7 +220,7 @@ highlight-other-repo() {
 
   mkdir -p "$out_dir/_web"
   out_dir=$(cd "$out_dir" && pwd)  # absolute, since we cd to the repo
-  cp -v web/base.css web/src-tree.css "$out_dir/_web"
+  cp -v web/base.css web/src-tree.css web/src-tree-md.css "$out_dir/_web"
 
   local work_dir=$REPO_ROOT/_tmp/src-tree-repo/$(basename "$repo_dir")
   mkdir -p "$work_dir"
