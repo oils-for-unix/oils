@@ -7,9 +7,6 @@ TODO:
   - should have columns
   - or add line counts, and file counts?
 
-- Could use JSON Template {.template} like test/wild_report.py
-  - for consistent header and all that
-
 AUTO
 
 - overview.html and for-translation.html should link to these files, not Github
