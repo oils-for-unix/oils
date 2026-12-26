@@ -378,8 +378,14 @@ def Render(
         out_file,  # type: IO[str]
         use_fastlex=True,  # type: bool
         debug_out=None,  # type: Optional[Any]
+        insert_toc=True,  # type: bool
 ):
     # type: (...) -> None
+    """
+    Args:
+      insert_toc: False to leave <div id="toc"> and <div id="dense-toc">
+        empty, e.g. for src-tree pages, which have an outline sidebar
+    """
     if debug_out is None:
         debug_out = []
 
@@ -417,6 +423,10 @@ def Render(
         html = oils_doc.HighlightCode(html,
                                       meta.get('default_highlighter'),
                                       debug_out=debug_out)
+
+    if not insert_toc:
+        out_file.write(html)
+        return
 
     # h2 is the title.  h1 is unused.
     if opts.toc_tags:

@@ -169,12 +169,10 @@ def Render(path, root_node, pipe_tables, toc=True):
 
     Args:
       pipe_tables: convert | a | b | tables, which cmark doesn't support
-      toc: False to drop <div id="toc">, for pages with an outline sidebar
+      toc: False to not insert a TOC, for pages with an outline sidebar
     """
     with open(path) as f:
         md = f.read()
-    if not toc:
-        md = md.replace('<div id="toc">', '<div>')
     if pipe_tables:
         md = pipe_table_compat.ToUlTable(md)
 
@@ -190,7 +188,10 @@ def Render(path, root_node, pipe_tables, toc=True):
     cmark_opts, _ = cmark.Options().parse_args([])
     html_f = cStringIO.StringIO()
     try:
-        cmark.Render(cmark_opts, {}, cStringIO.StringIO(md), html_f)
+        cmark.Render(cmark_opts, {},
+                     cStringIO.StringIO(md),
+                     html_f,
+                     insert_toc=toc)
     except Exception as e:  # e.g. htm8.ParseError from a ul-table
         log('Error rendering %s: %s', path, e)
         return '<p>(Error rendering Markdown: %s)</p>' % html.escape(
