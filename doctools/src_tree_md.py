@@ -10,7 +10,6 @@ from __future__ import print_function
 
 import cStringIO
 import os
-import re
 import urllib
 import urlparse
 try:
@@ -18,6 +17,8 @@ try:
 except ImportError:
     import cgi as html  # type: ignore
 
+from _devbuild.gen.htm8_asdl import h8_id, attr_name
+from data_lang import htm8
 from vendor.typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from doctools import cmark
@@ -56,13 +57,43 @@ def _Lookup(root_node, path):
     return None, node.files.get(last)
 
 
-# An href attribute.  FixLinks() parses the URL with urlparse.
-HREF_RE = re.compile(
-    r'''
-    href="
-    ( [^"]* )   # the URL, which is HTML-escaped
-    "
-    ''', re.VERBOSE)
+def _FixHref(href, rel_dir, root_node):
+    # type: (str, str, DirNode) -> Optional[str]
+    """Returns the new href, or None to leave it alone."""
+    if not IsRelativePath(href):
+        return None  # https://, mailto:, /x, or #frag
+
+    scheme, netloc, path, query, frag = urlparse.urlsplit(href)
+
+    # a%20b.md is the file 'a b.md'.  A path with & is HTML-escaped as &amp;
+    # here, so it won't be found; that's OK.
+    tree_path = os.path.normpath(os.path.join(rel_dir, urllib.unquote(path)))
+    dir_node, attrs = _Lookup(root_node, tree_path)
+    if dir_node is not None:
+        path = path.rstrip('/') + '/index.html'
+    elif attrs is not None and not attrs.get('raw'):
+        path += '.html'
+    else:
+        return None  # a raw file, or not in the tree
+
+    # Keep the ?query and #frag
+    return urlparse.urlunsplit((scheme, netloc, path, query, frag))
+
+
+def _HrefSpan(attr_lx):
+    # type: (htm8.AttrLexer) -> Tuple[int, int]
+    """The span of the href value of a tag, or (-1, -1)."""
+    while True:
+        n, _, _, _ = attr_lx.ReadName()
+        if n == attr_name.Ok:
+            is_href = attr_lx.AttrNameEquals('href')
+            _, start, end = attr_lx.ReadValue()
+            if is_href and start != -1:
+                return start, end
+        elif n == attr_name.Done:
+            return -1, -1
+        else:
+            raise htm8.LexError('Invalid attribute', attr_lx.s, attr_lx.pos)
 
 
 def FixLinks(html_str, rel_dir, root_node):
@@ -70,32 +101,35 @@ def FixLinks(html_str, rel_dir, root_node):
     """Point the relative links of a README at pages in the tree.
 
     plan.py -> plan.py.html, and doc/ -> doc/index.html
+
+    Like oils_doc.ExpandLinks(), it lexes the HTML, and replaces the href of
+    <a> tags.
     """
+    f = cStringIO.StringIO()
+    out = htm8.Output(html_str, f)
+    lx = htm8.Lexer(html_str)
+    attr_lx = htm8.AttrLexer(html_str)
+    while True:
+        tok_id, end_pos = lx.Read()
+        if tok_id == h8_id.EndOfStream:
+            break
+        if tok_id == h8_id.Invalid:
+            raise htm8.LexError('FixLinks() got invalid token', html_str,
+                                end_pos)
 
-    def Repl(m):
-        href = m.group(1)
-        if not IsRelativePath(href):
-            return m.group(0)  # https://, mailto:, /x, or #frag
+        if (tok_id in (h8_id.StartTag, h8_id.StartEndTag) and
+                lx.TagNameEquals('a')):
+            attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
+            start, end = _HrefSpan(attr_lx)
+            if start != -1:
+                new = _FixHref(html_str[start:end], rel_dir, root_node)
+                if new is not None:
+                    out.PrintUntil(start)
+                    out.Print(new)
+                    out.SkipTo(end)
 
-        scheme, netloc, path, query, frag = urlparse.urlsplit(href)
-
-        # a%20b.md is the file 'a b.md'.  A path with & is HTML-escaped as
-        # &amp; here, so it won't be found; that's OK.
-        tree_path = os.path.normpath(
-            os.path.join(rel_dir, urllib.unquote(path)))
-        dir_node, attrs = _Lookup(root_node, tree_path)
-        if dir_node is not None:
-            path = path.rstrip('/') + '/index.html'
-        elif attrs is not None and not attrs.get('raw'):
-            path += '.html'
-        else:
-            return m.group(0)  # a raw file, or not in the tree
-
-        # Keep the ?query and #frag
-        return 'href="%s"' % urlparse.urlunsplit(
-            (scheme, netloc, path, query, frag))
-
-    return HREF_RE.sub(Repl, html_str)
+    out.PrintTheRest()
+    return f.getvalue()
 
 
 # Like Github: a table with the names as the header, and one row

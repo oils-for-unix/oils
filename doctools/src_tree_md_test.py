@@ -44,6 +44,17 @@ class SrcTreeMdTest(unittest.TestCase):
             actual = src_tree_md.FixLinks(html, 'pglu', root)
             self.assertEqual('<a href="%s">x</a>' % expected, actual, href)
 
+        # Only the href of <a> tags is changed
+        for html, expected in [
+            ("<a class=x href='plan.py'>x</a>",
+             "<a class=x href='plan.py.html'>x</a>"),
+            ('<link href="plan.py">', '<link href="plan.py">'),
+            ('<a data-href="plan.py">x</a>', '<a data-href="plan.py">x</a>'),
+            ('<code>href="plan.py"</code>', '<code>href="plan.py"</code>'),
+        ]:
+            actual = src_tree_md.FixLinks(html, 'pglu', root)
+            self.assertEqual(expected, actual, html)
+
     def testFrontMatterTable(self):
         self.assertEqual('', src_tree_md.FrontMatterTable([]))
         self.assertEqual(

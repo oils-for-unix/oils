@@ -437,7 +437,7 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
         css_names.append('src-tree-md.css')
     else:
         with open(rel_path) as f:
-            code_outline = src_outline.Code(rel_path, f.readlines())
+            code_outline = src_outline.SourceCode(rel_path, f.readlines())
 
     data = _PageData(opts, rel_path, rel_path, relative_url_prefix, css_names,
                      True)
