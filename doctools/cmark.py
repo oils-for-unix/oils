@@ -16,6 +16,7 @@ try:
 except ImportError:
     # python3
     from html.parser import HTMLParser  # type: ignore
+import cgi
 import json
 import optparse
 import os
@@ -353,6 +354,17 @@ def _MakeTocInsertionsDense(
     return insertions
 
 
+def _MakeTocLink(toc_link, toc_pos):
+    # type: (Optional[str], int) -> List[Tuple[int, str]]
+    """Instead of a TOC, a link to a page that has one, or nothing."""
+    if toc_link is None:
+        return []
+    href = cgi.escape(toc_link, True)
+    link = ('<div id="toctitle"><a href="%s">Table of Contents</a></div>\n' %
+            href)
+    return [(toc_pos + 1, link)]
+
+
 def _ApplyInsertions(lines, insertions, out_file):
     # type: (List[str], List[Tuple[int, str]], IO[str]) -> None
     assert insertions, "Should be at least one insertion"
@@ -379,12 +391,15 @@ def Render(
         use_fastlex=True,  # type: bool
         debug_out=None,  # type: Optional[Any]
         insert_toc=True,  # type: bool
+        toc_link=None,  # type: Optional[str]
 ):
     # type: (...) -> None
     """
     Args:
       insert_toc: False to leave <div id="toc"> and <div id="dense-toc">
         empty, e.g. for src-tree pages, which have an outline sidebar
+      toc_link: when insert_toc is False, put a link to this URL there
+        instead, e.g. 'README.md.html' for a page that has the outline
     """
     if debug_out is None:
         debug_out = []
@@ -424,10 +439,6 @@ def Render(
                                       meta.get('default_highlighter'),
                                       debug_out=debug_out)
 
-    if not insert_toc:
-        out_file.write(html)
-        return
-
     # h2 is the title.  h1 is unused.
     if opts.toc_tags:
         toc_tags = opts.toc_tags
@@ -445,14 +456,23 @@ def Render(
     preserve_anchor_case = bool(meta.get('preserve_anchor_case', ''))
 
     if parser.toc_begin_line != -1:
-        insertions = _MakeTocInsertions(opts, toc_tags, parser.headings,
-                                        parser.toc_begin_line,
-                                        preserve_anchor_case)
+        if insert_toc:
+            insertions = _MakeTocInsertions(opts, toc_tags, parser.headings,
+                                            parser.toc_begin_line,
+                                            preserve_anchor_case)
+        else:
+            insertions = _MakeTocLink(toc_link, parser.toc_begin_line)
     elif parser.dense_toc_begin_line != -1:
-        insertions = _MakeTocInsertionsDense(parser.headings,
-                                             parser.dense_toc_begin_line,
-                                             preserve_anchor_case)
-    else:  # No TOC found Not found!
+        if insert_toc:
+            insertions = _MakeTocInsertionsDense(parser.headings,
+                                                 parser.dense_toc_begin_line,
+                                                 preserve_anchor_case)
+        else:
+            insertions = _MakeTocLink(toc_link, parser.dense_toc_begin_line)
+    else:  # No TOC div
+        insertions = []
+
+    if not insertions:
         out_file.write(html)  # Pass through
         return
 

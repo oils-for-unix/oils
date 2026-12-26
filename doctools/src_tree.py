@@ -613,8 +613,13 @@ def ReadmeData(node, rel_dir, root_node, opts):
         'text': None
     }  # type: Dict[str, Any]
     if name.endswith('.md'):
-        data['rendered'], _ = src_tree_md.Render(path, root_node,
-                                                 opts.pipe_table_compat)
+        # The README's own page has an outline, so link to it instead of
+        # inserting a TOC here
+        data['rendered'], _ = src_tree_md.Render(path,
+                                                 root_node,
+                                                 opts.pipe_table_compat,
+                                                 toc=False,
+                                                 toc_link=name + '.html')
     else:
         with open(path) as f:
             data['text'] = f.read()

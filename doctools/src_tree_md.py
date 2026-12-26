@@ -163,13 +163,15 @@ def FrontMatterTable(pairs):
         } for name, value in pairs]})
 
 
-def Render(path, root_node, pipe_tables, toc=True):
-    # type: (str, DirNode, bool, bool) -> Tuple[str, List[Tuple[int, str, str]]]
+def Render(path, root_node, pipe_tables, toc=True, toc_link=None):
+    # type: (str, DirNode, bool, bool, Optional[str]) -> Tuple[str, List[Tuple[int, str, str]]]
     """Markdown -> HTML, with links pointing into the tree, and its outline.
 
     Args:
       pipe_tables: convert | a | b | tables, which cmark doesn't support
       toc: False to not insert a TOC, for pages with an outline sidebar
+      toc_link: when toc is False, link to this URL instead, e.g. the
+        README.md.html page with the outline, from a dir listing
     """
     with open(path) as f:
         md = f.read()
@@ -191,7 +193,8 @@ def Render(path, root_node, pipe_tables, toc=True):
         cmark.Render(cmark_opts, {},
                      cStringIO.StringIO(md),
                      html_f,
-                     insert_toc=toc)
+                     insert_toc=toc,
+                     toc_link=toc_link)
     except Exception as e:  # e.g. htm8.ParseError from a ul-table
         log('Error rendering %s: %s', path, e)
         return '<p>(Error rendering Markdown: %s)</p>' % html.escape(
