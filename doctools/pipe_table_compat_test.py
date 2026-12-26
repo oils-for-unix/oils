@@ -9,6 +9,64 @@ from doctools.util import M
 
 class PipeTableCompatTest(unittest.TestCase):
 
+    def testCells(self):
+        cases = [
+            # The leading and trailing | are optional
+            ('| a | b |', ['a', 'b']),
+            ('a | b', ['a', 'b']),
+            ('a | b |', ['a', 'b']),
+            ('| a | b', ['a', 'b']),
+            # Space around a cell is stripped
+            ('|  a  |b|', ['a', 'b']),
+            # \| is a | inside a cell, not a separator
+            ('| a \\| x | b |', ['a | x', 'b']),
+            # \\| is a \, then an escaped |, like cmark-gfm
+            ('| a \\\\| x |', ['a \\| x']),
+            # Other backslashes are left for the Markdown parser
+            ('| \\* | a\\ |', ['\\*', 'a\\']),
+            # An empty cell is &nbsp;, because an empty list item can't
+            # interrupt a paragraph
+            ('| | b |', ['&nbsp;', 'b']),
+            ('a||b', ['a', '&nbsp;', 'b']),
+            # A single cell
+            ('| a |', ['a']),
+        ]
+        for line, expected in cases:
+            self.assertEqual(expected, pipe_table_compat._Cells(line), line)
+
+    def testDelimRow(self):
+        match = [
+            '|---|---|',
+            # Colons for alignment, which we ignore
+            '|:--|:-:|--:|',
+            # Spaces are allowed around cells
+            '| --- | --- |',
+            # The leading and trailing | are optional
+            '--- | ---',
+            # One column
+            '|-|',
+            # Up to 3 spaces of indent
+            '   |---|',
+            # We don't check the structure of each cell, so this matches,
+            # though GFM says it's not a delimiter row
+            '|-:-|',
+        ]
+        no_match = [
+            # A header or body row
+            '| a | b |',
+            # At least one - is required
+            '|||',
+            '| : |',
+            # 4 spaces of indent is a code block
+            '    |---|',
+            # Other chars
+            '|---|x|',
+        ]
+        for line in match:
+            self.assertTrue(pipe_table_compat.DELIM_ROW_RE.match(line), line)
+        for line in no_match:
+            self.assertFalse(pipe_table_compat.DELIM_ROW_RE.match(line), line)
+
     def testToUlTable(self):
         md = M('''
             Before
