@@ -1,5 +1,31 @@
 /* For doctools/{src_tree,micro_syntax}
  *
+ * Browser support: we support browsers back to 2017, when CSS grid and custom
+ * properties like var(--text) shipped everywhere.  This applies to
+ * src-tree-md.css too.
+ *
+ * Newer features are OK if the page still works without them.  Exceptions:
+ *
+ *   Feature              Everywhere by   Without it
+ *   :has()               Dec 2023        #L12 on a Markdown page shows the
+ *                                        rendered view, not the source line
+ *   scrollbar-width      Dec 2024        a wider scrollbar in the Outline
+ *   gap in a flexbox     Apr 2021        no space between the breadcrumb and
+ *                                        links when the top bar wraps
+ *   scroll-padding-top   ~2019-2021      #L12 and #heading land under the
+ *                                        sticky top bar
+ *   width: fit-content   Nov 2021        front matter is as wide as the page
+ *   user-select          2019            copying code copies line numbers
+ *                                        (Firefox before 69)
+ *   <details>            Jan 2020        old Edge shows the narrow-screen
+ *                                        Outline open, and can't collapse it
+ *
+ * revert is from 2020, but it's only used with :has(), which is newer.
+ *
+ * Avoid newer features that the page depends on, like CSS nesting (Dec 2023),
+ * which drops whole blocks of rules in older browsers.  Check dates on MDN or
+ * caniuse.com, and add new exceptions to this list.
+ *
  * Page structure, from the templates in doctools/src_tree.py:
  *
  *   body
@@ -145,6 +171,7 @@ td {
      screen, and takes the rest of the width.  It's at least 14em; a content
      column that's too wide scrolls (.code) or wraps. */
   grid-template-columns: minmax(0, max-content) minmax(14em, 1fr);
+  grid-gap: 2em;  /* the 2017 name for gap, which came in 2018 */
   gap: 2em;
 }
 
@@ -168,6 +195,7 @@ td {
    scrollbar: rtl puts it there, and ltr on the children keeps the text
    normal. */
 .side-inner {
+  position: -webkit-sticky;  /* Safari before 13 (2019) */
   position: sticky;
   top: 0;
   /* vh is 1% of the window's height, so 100vh is the whole window */
@@ -245,17 +273,11 @@ td {
   color: var(--text-dim);
   margin-bottom: 0.5em;
 }
-#source ~ .page .view-rendered,
+#source:not(:target) ~ .page .view-rendered,
 #source:target ~ .page .view-source {
   color: var(--text);
   font-weight: bold;
   cursor: default;
-}
-#source:target ~ .page .view-rendered {
-  /* Undo the bold above; revert goes back to the browser's link style */
-  color: revert;
-  font-weight: revert;
-  cursor: revert;
 }
 
 /* The line counts in a Markdown page's outline are about the source, so they
@@ -288,7 +310,8 @@ body:has(#source-view :target) .view-source {
   font-weight: bold;
   cursor: default;
 }
-body:has(#source-view :target) .view-rendered {
+#source:not(:target) ~ .page:has(#source-view :target) .view-rendered {
+  /* Undo the bold above; revert goes back to the browser's link style */
   color: revert;
   font-weight: revert;
   cursor: revert;
@@ -311,6 +334,7 @@ body:has(#source-view :target) #file-counts {
     scroll-padding-top: 3.5em;  /* so #L12 and #heading aren't under it */
   }
   .topbar {
+    position: -webkit-sticky;  /* Safari before 13 (2019) */
     position: sticky;
     top: 0;
     z-index: 1;  /* in front of the page as it scrolls under */
