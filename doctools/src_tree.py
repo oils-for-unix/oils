@@ -20,22 +20,14 @@ import cStringIO
 import json
 import optparse
 import os
-import re
 import shutil
 import sys
-import urllib
-import urlparse
-try:
-    import html
-except ImportError:
-    import cgi as html  # type: ignore
 
-from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
+from vendor.typing import Any, Dict, IO, List, Optional, Tuple
 
-from doctools.util import log
-from doctools import cmark
-from doctools import pipe_table_compat
-from doctools import split_doc
+from doctools.util import log, IsRelativePath
+from doctools import src_outline
+from doctools import src_tree_md
 from doctools import html_head
 from test import wild_report
 from vendor import jsontemplate
@@ -96,17 +88,6 @@ def ParseSiteOpts(argv):
     if args:
         raise RuntimeError('Unexpected args %s' % args)
     return opts
-
-
-def IsRelativePath(url):
-    # type: (str) -> bool
-    """A relative-path reference in RFC 3986 section 4.2, like .. or a/b.html
-
-    Not https://x, mailto:x, //host/x, /x, or #frag.
-    """
-    scheme, netloc, path, _, _ = urlparse.urlsplit(url)
-    return (not scheme and not netloc and path != '' and
-            not path.startswith('/'))
 
 
 TOP_BAR_LINKS_T = T("""\
@@ -356,54 +337,6 @@ MARKDOWN_MAIN_T = T("""\
 """,
                     default_formatter='html')
 
-# A class or def.  CodeOutline() uses the indent to show only top-level defs
-# and methods, not nested functions.
-PY_DEF_RE = re.compile(
-    r'''
-    ^ ( [ ]* )            # indent, 4 spaces per level
-    ( class | def ) [ ]
-    ( \w+ )               # name
-    ''', re.VERBOSE)
-
-# A shell function like f() or my-func(), at the start of a line.  Indented
-# ones are nested functions, or text in a here doc, so we skip them.
-# 'function f {' isn't detected.
-SH_FUNC_RE = re.compile(
-    r'''
-    ^ ( [A-Za-z_] [\w-]* )  # name, which may have - in shell
-    \(\)
-    ''', re.VERBOSE)
-SHELL_EXTS = ('.sh', '.bash', '.osh', '.ysh')
-
-
-def CodeOutline(path, lines):
-    # type: (str, List[str]) -> List[Tuple[int, str, str]]
-    """Python classes, functions and methods, or shell functions.
-
-    Returns a list of (indent, label HTML, anchor).
-    """
-    outline = []  # type: List[Tuple[int, str, str]]
-    in_class = False
-    for i, line in enumerate(lines, 1):
-        if path.endswith('.py'):
-            m = PY_DEF_RE.match(line)
-            if not m:
-                continue
-            indent = len(m.group(1)) // 4
-            if indent == 0:
-                in_class = m.group(2) == 'class'
-            elif indent > 1 or not in_class:
-                continue  # only top-level defs, and methods
-            label = m.group(3) if m.group(2) == 'class' else m.group(3) + '()'
-            outline.append((indent, label, 'L%d' % i))
-
-        elif path.endswith(SHELL_EXTS):
-            m = SH_FUNC_RE.match(line)
-            if m:
-                outline.append((0, m.group(1), 'L%d' % i))
-    return outline
-
-
 # The label is HTML, e.g. a Markdown heading with &amp;
 OUTLINE_T = T("""\
 {.repeated section items}
@@ -469,7 +402,7 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
         main = MARKDOWN_MAIN_T.expand({'rendered': RENDERED_SLOT, 'code': code})
     else:
         with open(rel_path) as f:
-            code_outline = CodeOutline(rel_path, f.readlines())
+            code_outline = src_outline.Code(rel_path, f.readlines())
         if code_outline:
             # The line counts go below the outline
             outline = CodeOutlineHtml(code_outline) + counts
@@ -602,166 +535,6 @@ def MakeTree(stdin, root_node):
         UpdateNodes(root_node, path_parts, attrs)
 
 
-def _Lookup(root_node, path):
-    # type: (DirNode, str) -> Tuple[Optional[DirNode], Optional[Dict[str, str]]]
-    """Find a path in the tree.
-
-    Returns (dir node, None) for a dir, (None, attrs) for a file, or (None,
-    None) if it's not in the tree.
-    """
-    if path == '.':
-        return root_node, None
-
-    parts = path.split('/')
-    node = root_node
-    for part in parts[:-1]:
-        node = node.dirs.get(part)
-        if node is None:
-            return None, None
-
-    last = parts[-1]
-    if last in node.dirs:
-        return node.dirs[last], None
-    return None, node.files.get(last)
-
-
-# An href attribute.  FixLinks() parses the URL with urlparse.
-HREF_RE = re.compile(
-    r'''
-    href="
-    ( [^"]* )   # the URL, which is HTML-escaped
-    "
-    ''', re.VERBOSE)
-
-
-def FixLinks(html_str, rel_dir, root_node):
-    # type: (str, str, DirNode) -> str
-    """Point the relative links of a README at pages in the tree.
-
-    plan.py -> plan.py.html, and doc/ -> doc/index.html
-    """
-
-    def Repl(m):
-        href = m.group(1)
-        if not IsRelativePath(href):
-            return m.group(0)  # https://, mailto:, /x, or #frag
-
-        scheme, netloc, path, query, frag = urlparse.urlsplit(href)
-
-        # a%20b.md is the file 'a b.md'.  A path with & is HTML-escaped as
-        # &amp; here, so it won't be found; that's OK.
-        tree_path = os.path.normpath(
-            os.path.join(rel_dir, urllib.unquote(path)))
-        dir_node, attrs = _Lookup(root_node, tree_path)
-        if dir_node is not None:
-            path = path.rstrip('/') + '/index.html'
-        elif attrs is not None and not attrs.get('raw'):
-            path += '.html'
-        else:
-            return m.group(0)  # a raw file, or not in the tree
-
-        # Keep the ?query and #frag
-        return 'href="%s"' % urlparse.urlunsplit(
-            (scheme, netloc, path, query, frag))
-
-    return HREF_RE.sub(Repl, html_str)
-
-
-H_RE = re.compile(r'<h([2-4])>(.*?)</h\1>', re.S)
-TAG_RE = re.compile(r'<[^>]+>')
-
-
-def AddHeadingIds(html_str):
-    # type: (str) -> Tuple[str, List[Tuple[int, str, str]]]
-    """Give h2 to h4 an id, and return the outline that links to them."""
-    outline = []  # type: List[Tuple[int, str, str]]
-    seen = set()  # type: Set[str]
-
-    def Repl(m):
-        level = int(m.group(1))
-        inner = m.group(2)
-
-        label = TAG_RE.sub('', inner)  # still HTML, e.g. &amp;
-        anchor = re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-')
-        unique = anchor
-        i = 2
-        while unique in seen:
-            unique = '%s-%d' % (anchor, i)
-            i += 1
-        seen.add(unique)
-
-        outline.append((level - 2, label, unique))
-        return '<h%d id="%s">%s</h%d>' % (level, unique, inner, level)
-
-    return H_RE.sub(Repl, html_str), outline
-
-
-# Like Github: a table with the names as the header, and one row
-FRONT_MATTER_T = T("""\
-{.section pairs}
-<table class="front-matter">
-  <thead>
-    <tr>
-      {.repeated section @}
-      <th>{name}</th>
-      {.end}
-    </tr>
-  </thead>
-  <tr>
-    {.repeated section @}
-    <td>{value}</td>
-    {.end}
-  </tr>
-</table>
-{.end}
-""",
-                   default_formatter='html')
-
-
-def FrontMatterTable(pairs):
-    # type: (List[Tuple[str, str]]) -> str
-    return FRONT_MATTER_T.expand(
-        {'pairs': [{'name': name, 'value': value} for name, value in pairs]})
-
-
-def RenderMarkdown(path, root_node, pipe_tables, toc=True):
-    # type: (str, DirNode, bool, bool) -> Tuple[str, List[Tuple[int, str, str]]]
-    """Markdown -> HTML, with links pointing into the tree, and its outline.
-
-    Args:
-      pipe_tables: convert | a | b | tables, which cmark doesn't support
-      toc: False to drop <div id="toc">, for pages with an outline sidebar
-    """
-    with open(path) as f:
-        md = f.read()
-    if not toc:
-        md = md.replace('<div id="toc">', '<div>')
-    if pipe_tables:
-        md = pipe_table_compat.ToUlTable(md)
-
-    front_matter = []  # type: List[Tuple[str, str]]
-    f = cStringIO.StringIO(md)
-    if f.readline().strip() == '---':
-        try:
-            front_matter = split_doc.ParseFrontMatter(f)
-            md = f.read()
-        except RuntimeError:
-            pass  # not front matter, e.g. a horizontal rule
-
-    cmark_opts, _ = cmark.Options().parse_args([])
-    html_f = cStringIO.StringIO()
-    try:
-        cmark.Render(cmark_opts, {}, cStringIO.StringIO(md), html_f)
-    except Exception as e:  # e.g. htm8.ParseError from a ul-table
-        log('Error rendering %s: %s', path, e)
-        return '<p>(Error rendering Markdown: %s)</p>' % html.escape(
-            str(e)), []
-
-    h, outline = AddHeadingIds(
-        FixLinks(html_f.getvalue(), os.path.dirname(path), root_node))
-    return FrontMatterTable(front_matter) + h, outline
-
-
 def FillFilePages(node, out_dir, rel_dir, root_node, opts):
     # type: (DirNode, str, str, DirNode, Any) -> None
     """Fill in the slots that WriteFilePage() left in a dir's Markdown pages."""
@@ -773,10 +546,10 @@ def FillFilePages(node, out_dir, rel_dir, root_node, opts):
         with open(page) as f:
             s = f.read()
 
-        rendered, outline = RenderMarkdown(os.path.join(rel_dir, name),
-                                           root_node,
-                                           opts.pipe_table_compat,
-                                           toc=False)
+        rendered, outline = src_tree_md.Render(os.path.join(rel_dir, name),
+                                               root_node,
+                                               opts.pipe_table_compat,
+                                               toc=False)
         s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
         s = s.replace(RENDERED_SLOT, rendered)
 
@@ -819,8 +592,8 @@ def ReadmeHtml(node, rel_dir, root_node, opts):
     path = os.path.join(rel_dir, name)
     data = {'name': name, 'rendered': None, 'text': None}
     if name.endswith('.md'):
-        data['rendered'], _ = RenderMarkdown(path, root_node,
-                                             opts.pipe_table_compat)
+        data['rendered'], _ = src_tree_md.Render(path, root_node,
+                                                 opts.pipe_table_compat)
     else:
         with open(path) as f:
             data['text'] = f.read()

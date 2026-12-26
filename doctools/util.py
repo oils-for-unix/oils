@@ -2,6 +2,7 @@
 from __future__ import print_function
 
 import sys
+import urlparse
 
 from typing import Any
 
@@ -48,3 +49,14 @@ def log(msg, *args):
     if args:
         msg = msg % args
     print(msg, file=sys.stderr)
+
+
+def IsRelativePath(url):
+    # type: (str) -> bool
+    """A relative-path reference in RFC 3986 section 4.2, like .. or a/b.html
+
+    Not https://x, mailto:x, //host/x, /x, or #frag.
+    """
+    scheme, netloc, path, _, _ = urlparse.urlsplit(url)
+    return (not scheme and not netloc and path != '' and
+            not path.startswith('/'))
