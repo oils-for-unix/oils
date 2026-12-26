@@ -36,20 +36,20 @@ class PipeTableCompatTest(unittest.TestCase):
 
     def testDelimRow(self):
         match = [
-            '|---|---|',
-            # Colons for alignment, which we ignore
-            '|:--|:-:|--:|',
-            # Spaces are allowed around cells
-            '| --- | --- |',
-            # The leading and trailing | are optional
-            '--- | ---',
-            # One column
-            '|-|',
-            # Up to 3 spaces of indent
-            '   |---|',
-            # We don't check the structure of each cell, so this matches,
-            # though GFM says it's not a delimiter row
-            '|-:-|',
+                '|---|---|',
+                # Colons for alignment, which we ignore
+                '|:--|:-:|--:|',
+                # Spaces are allowed around cells
+                '| --- | --- |',
+                # The leading and trailing | are optional
+                '--- | ---',
+                # One column
+                '|-|',
+                # Up to 3 spaces of indent
+                '   |---|',
+                # We don't check the structure of each cell, so this matches,
+                # though GFM says it's not a delimiter row
+                '|-:-|',
         ]
         no_match = [
             # A header or body row

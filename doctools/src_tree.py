@@ -95,7 +95,10 @@ def TopBarLinks(opts, relative_url_prefix, rel_path=None):
     """
     links = []  # type: List[Dict[str, str]]
     if rel_path is not None and opts.git_url:
-        links.append({'url': opts.git_url % rel_path, 'anchor': opts.git_anchor})
+        links.append({
+            'url': opts.git_url % rel_path,
+            'anchor': opts.git_anchor
+        })
     if opts.nav_url:
         nav_url = opts.nav_url
         # Like --web-prefix, a relative path is relative to the root of the
@@ -122,6 +125,7 @@ ROW_T = T("""\
 </tr>
 """,
           default_formatter='html')
+
 
 def SpecFiles(pairs, attrs_f):
 
@@ -385,12 +389,14 @@ OUTLINE_T = T("""\
 
 def _OutlineItems(outline):
     # type: (List[Tuple[int, str, str]]) -> List[Dict[str, Any]]
-    return [{
-        'indent': indent,
-        'label': label,
-        'anchor': anchor,
-        'line_num': anchor[1:],  # L12 -> 12, for code
-    } for indent, label, anchor in outline]
+    return [
+        {
+            'indent': indent,
+            'label': label,
+            'anchor': anchor,
+            'line_num': anchor[1:],  # L12 -> 12, for code
+        } for indent, label, anchor in outline
+    ]
 
 
 def OutlineHtml(outline):
@@ -402,18 +408,21 @@ def _PageData(opts, title, rel_path, relative_url_prefix, css_names, is_file):
     # type: (Any, str, str, str, List[str], bool) -> Dict[str, Any]
     """Data for PAGE_T, which file and dir pages share."""
     return {
-        'title': title,
+        'title':
+        title,
         'css_urls': [
             '%s%s/%s' % (relative_url_prefix, opts.web_prefix, name)
             for name in css_names
         ],
         # A file's last part isn't a link
-        'nav': wild_report.MakeNav(rel_path,
-                                   root_name=opts.root_name,
-                                   offset=-1 if is_file else 0),
-        'links': TopBarLinks(opts,
-                             relative_url_prefix,
-                             rel_path=rel_path if is_file else None),
+        'nav':
+        wild_report.MakeNav(rel_path,
+                            root_name=opts.root_name,
+                            offset=-1 if is_file else 0),
+        'links':
+        TopBarLinks(opts,
+                    relative_url_prefix,
+                    rel_path=rel_path if is_file else None),
     }
 
 
@@ -480,8 +489,7 @@ def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
         with open(html_out, 'w') as out_f:
             WriteFilePage(rel_path, html_frag, summary, opts, out_f)
 
-        print('%s lines=%d' % (rel_path, summary['num_lines']),
-              file=attrs_f)
+        print('%s lines=%d' % (rel_path, summary['num_lines']), file=attrs_f)
 
         i += 1
 
@@ -599,7 +607,11 @@ def ReadmeData(node, rel_dir, root_node, opts):
         return None
 
     path = os.path.join(rel_dir, name)
-    data = {'name': name, 'rendered': None, 'text': None}  # type: Dict[str, Any]
+    data = {
+        'name': name,
+        'rendered': None,
+        'text': None
+    }  # type: Dict[str, Any]
     if name.endswith('.md'):
         data['rendered'], _ = src_tree_md.Render(path, root_node,
                                                  opts.pipe_table_compat)

@@ -123,7 +123,10 @@ FRONT_MATTER_T = T("""\
 def FrontMatterTable(pairs):
     # type: (List[Tuple[str, str]]) -> str
     return FRONT_MATTER_T.expand(
-        {'pairs': [{'name': name, 'value': value} for name, value in pairs]})
+        {'pairs': [{
+            'name': name,
+            'value': value
+        } for name, value in pairs]})
 
 
 def Render(path, root_node, pipe_tables, toc=True):

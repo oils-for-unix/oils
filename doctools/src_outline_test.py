@@ -20,8 +20,7 @@ class SrcOutlineTest(unittest.TestCase):
                     pass
             ''').splitlines(True)
         self.assertEqual([(0, 'Foo', 'L1'), (1, '__init__()', 'L2'),
-                          (0, 'Bar()', 'L5')],
-                         src_outline.Code('x.py', lines))
+                          (0, 'Bar()', 'L5')], src_outline.Code('x.py', lines))
 
         # g() is indented, so it's skipped, like nested Python functions
         lines = M('''

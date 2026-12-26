@@ -57,7 +57,6 @@ CELL_TOKEN_RE = re.compile(
     | \\            # a backslash not before |, part of a cell
     ''', re.VERBOSE)
 
-
 # Tables in a fenced code block are examples, not tables
 FENCE_RE = re.compile(r'^ {0,3}(```|~~~)')
 

@@ -30,13 +30,13 @@ class SrcTreeMdTest(unittest.TestCase):
             ('../../outside', '../../outside'),
             ('https://example.com/a.py', 'https://example.com/a.py'),
             ('#section', '#section'),
-            # The ?query and #frag are kept
+                # The ?query and #frag are kept
             ('plan.py?x=1#L3', 'plan.py.html?x=1#L3'),
-            # Percent-encoded
+                # Percent-encoded
             ('a%20b.py', 'a%20b.py.html'),
-            # A : after the first / isn't a scheme
+                # A : after the first / isn't a scheme
             ('c/a:b.py', 'c/a:b.py.html'),
-            # Absolute paths aren't in the tree
+                # Absolute paths aren't in the tree
             ('/pglu/plan.py', '/pglu/plan.py'),
             ('mailto:a@example.com', 'mailto:a@example.com'),
         ]:
@@ -60,7 +60,8 @@ class SrcTreeMdTest(unittest.TestCase):
                 <td>1</td>
               </tr>
             </table>
-            '''), src_tree_md.FrontMatterTable([('title', 'A & B'), ('x', '1')]))
+            '''), src_tree_md.FrontMatterTable([('title', 'A & B'),
+                                                ('x', '1')]))
 
 
 if __name__ == '__main__':
