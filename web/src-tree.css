@@ -139,7 +139,7 @@ td {
 
 /* File pages with an outline: two columns, main and aside.side.  (Without an
    outline, there's only main, and .page is a normal block.) */
-.page:has(> .side) {
+.page.with-outline {
   display: grid;
   /* The outline sits right next to the content, not at the edge of a wide
      screen, and takes the rest of the width.  It's at least 14em; a content
@@ -216,37 +216,85 @@ td {
 }
 
 /* Markdown pages show the rendered doc.  #source, or a line like #L12, shows
- * the source instead.  #source is at the top of the page, so the top bar stays
- * in view. */
+ * the source instead.
+ *
+ * <span id="source"> is the first thing in the body, so the top bar stays in
+ * view.  It's also a sibling of .page and .mobile-outline, so the selector
+ * "#source:target ~ .page" means "the .page after #source, when the URL ends
+ * with #source".  And "#source ~ .page" means "on a Markdown page".
+ *
+ * Each rule below is a default, then an override with a more specific
+ * selector. */
+
+/* Rendered by default; the source on #source */
 #source-view {
   display: none;
 }
-body:has(#source:target) #source-view, #source-view:has(:target) {
+#source:target ~ .page #source-view {
   display: block;
 }
-body:has(#source:target) #rendered-view,
-body:has(#source-view :target) #rendered-view {
+#source:target ~ .page #rendered-view {
   display: none;
 }
 
 /* Rendered | Source, on the right in small text, like the links in the top
-   bar.  The current view is plain text; the other is a link. */
+   bar.  The current view is plain bold text; the other is a link. */
 .view-switch {
   text-align: right;
   font-size: medium;  /* like .topbar #home-link */
   color: var(--text-dim);
   margin-bottom: 0.5em;
 }
-body:not(:has(#source:target, #source-view :target)) .view-rendered,
-body:has(#source:target, #source-view :target) .view-source {
+#source ~ .page .view-rendered,
+#source:target ~ .page .view-source {
   color: var(--text);
   font-weight: bold;
   cursor: default;
 }
+#source:target ~ .page .view-rendered {
+  /* Undo the bold above; revert goes back to the browser's link style */
+  color: revert;
+  font-weight: revert;
+  cursor: revert;
+}
 
-/* The line counts in a Markdown page's outline are about the source */
-body:has(#source):not(:has(#source:target, #source-view :target)) #file-counts {
+/* The line counts in a Markdown page's outline are about the source, so they
+   only show with the source */
+#source ~ .page #file-counts,
+#source ~ .mobile-outline #file-counts {
   display: none;
+}
+#source:target ~ .page #file-counts,
+#source:target ~ .mobile-outline #file-counts {
+  display: block;
+}
+
+/* A line like #L12 also shows the source.  It's inside #source-view, so this
+   depends on a child, which only :has() can express.  Firefox got :has() in
+   Dec 2023; in older browsers, #L12 on a Markdown page shows the rendered
+   view.
+
+   These rules are separate from the ones above on purpose: a browser that
+   doesn't know :has() drops the WHOLE rule, including any other selectors in
+   it.  Each is more specific than the default it overrides above. */
+#source-view:has(:target) {
+  display: block;
+}
+body:has(#source-view :target) #rendered-view {
+  display: none;
+}
+body:has(#source-view :target) .view-source {
+  color: var(--text);
+  font-weight: bold;
+  cursor: default;
+}
+body:has(#source-view :target) .view-rendered {
+  color: revert;
+  font-weight: revert;
+  cursor: revert;
+}
+body:has(#source-view :target) #file-counts {
+  display: block;
 }
 
 /* Narrow screens: one column, and the Outline is a <details> under the top
@@ -274,7 +322,7 @@ body:has(#source):not(:has(#source:target, #source-view :target)) #file-counts {
     padding-left: var(--body-pad);
     padding-right: var(--body-pad);
   }
-  .page:has(> .side) {
+  .page.with-outline {
     /* At least as tall as the window, so the Outline column's color goes to
        the bottom on short files */
     min-height: 100vh;
@@ -288,7 +336,7 @@ body:has(#source):not(:has(#source:target, #source-view :target)) #file-counts {
 /* Narrow screens: the collapsed view.  One column, and the Outline is in
    details.mobile-outline, which starts collapsed. */
 @media screen and (max-width: 1000px) {
-  .page:has(> .side) {
+  .page.with-outline {
     display: block;
   }
   .side {
@@ -314,6 +362,8 @@ body:has(#source):not(:has(#source:target, #source-view :target)) #file-counts {
   text-align: right;
   /* Users can copy the code without copying line numbers */
   user-select: none;
+  /* Safari only understands the prefixed name, as of 2026 */
+  -webkit-user-select: none;
 }
 
 .line {

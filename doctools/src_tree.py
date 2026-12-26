@@ -276,7 +276,7 @@ FILE_BODY_T = T("""\
   </nav>
 </details>
 {.end}
-<div class="page">
+<div class="page{.section has_outline} with-outline{.end}">
   <main>
     {.section is_markdown}
     <div class="view-switch">
