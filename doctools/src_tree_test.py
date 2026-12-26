@@ -67,8 +67,16 @@ class SrcTreeTest(unittest.TestCase):
         self.assertEqual(
             M('''
             <table class="front-matter">
-            <thead><tr><th>title</th><th>x</th></tr></thead>
-            <tr><td>A &amp; B</td><td>1</td></tr>
+              <thead>
+                <tr>
+                  <th>title</th>
+                  <th>x</th>
+                </tr>
+              </thead>
+              <tr>
+                <td>A &amp; B</td>
+                <td>1</td>
+              </tr>
             </table>
             '''), src_tree.FrontMatterTable([('title', 'A & B'), ('x', '1')]))
 

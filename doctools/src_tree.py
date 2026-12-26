@@ -285,44 +285,73 @@ OUTLINE_SLOT = '<!-- src-tree: outline -->'
 RENDERED_SLOT = '<!-- src-tree: rendered -->'
 
 # On narrow screens, the Outline is a <details> under the top bar instead of a
-# sidebar.
+# sidebar.  The CSS shows one or the other.
+#
+# - <details> is collapsible without JavaScript, and starts collapsed, so the
+#   Outline doesn't push the content down on a phone.
+# - <nav> marks a block of navigation links, and <aside> marks content beside
+#   the main content.  They don't change the layout (we style them by class),
+#   but they're "landmarks" for screen readers, and reader modes can skip them.
 #
 # For Markdown, <span id="source"> is the :target that shows the source.
 FILE_PAGE_T = T("""\
 <body>
-{.section is_markdown}
-<span id="source"></span>
-{.end}
-<div class="topbar">
-{crumbs|raw}{links|raw}</div>
-{.section outline}
-<details class="mobile-outline"><summary>Outline</summary><nav class="sidelist">{@|raw}</nav></details>
-{.end}
-<div class="page">
-  <main>
-{main|raw}
-  </main>
-{.section outline}
-  <aside class="side right"><div class="side-inner"><div class="side-title">Outline</div><nav class="sidelist">{@|raw}</nav></div></aside>
-{.end}
-</div>
+  {.section is_markdown}
+  <span id="source"></span>
+  {.end}
+  <div class="topbar">
+    {crumbs|raw}
+    {links|raw}
+  </div>
+  {.section outline}
+  <details class="mobile-outline">
+    <summary>Outline</summary>
+    <nav class="sidelist">
+      {@|raw}
+    </nav>
+  </details>
+  {.end}
+  <div class="page">
+    <main>
+      {main|raw}
+    </main>
+    {.section outline}
+    <aside class="side right">
+      <div class="side-inner">
+        <div class="side-title">Outline</div>
+        <nav class="sidelist">
+          {@|raw}
+        </nav>
+      </div>
+    </aside>
+    {.end}
+  </div>
 </body>
 </html>
 """,
                 default_formatter='html')
 
 CODE_T = T("""\
-<div class="code"><table>{rows|raw}</table></div>
+<div class="code">
+  <table>
+    {rows|raw}
+  </table>
+</div>
 """,
            default_formatter='html')
 
 # Markdown is rendered by default; #source, or a line like #L12, shows the
 # source.  See web/src-tree.css.
 MARKDOWN_MAIN_T = T("""\
-<div class="view-switch"><a class="view-rendered" href="#">Rendered</a> | <a class="view-source" href="#source">Source</a></div>
-<div id="rendered" class="rendered-md">{rendered|raw}</div>
+<div class="view-switch">
+  <a class="view-rendered" href="#">Rendered</a> |
+  <a class="view-source" href="#source">Source</a>
+</div>
+<div id="rendered" class="rendered-md">
+  {rendered|raw}
+</div>
 <div id="source-view">
-{code|raw}
+  {code|raw}
 </div>
 """,
                     default_formatter='html')
@@ -386,9 +415,12 @@ OUTLINE_T = T("""\
 # A table of (line number, link), for code
 CODE_OUTLINE_T = T("""\
 <table class="outline">
-{.repeated section items}
-<tr><td class="num">{line_num}</td><td><a class="ind{indent}" href="#{anchor|html-attr-value}">{label|raw}</a></td></tr>
-{.end}
+  {.repeated section items}
+  <tr>
+    <td class="num">{line_num}</td>
+    <td><a class="ind{indent}" href="#{anchor|html-attr-value}">{label|raw}</a></td>
+  </tr>
+  {.end}
 </table>
 """,
                    default_formatter='html')
@@ -668,8 +700,18 @@ def AddHeadingIds(html_str):
 FRONT_MATTER_T = T("""\
 {.section pairs}
 <table class="front-matter">
-<thead><tr>{.repeated section @}<th>{name}</th>{.end}</tr></thead>
-<tr>{.repeated section @}<td>{value}</td>{.end}</tr>
+  <thead>
+    <tr>
+      {.repeated section @}
+      <th>{name}</th>
+      {.end}
+    </tr>
+  </thead>
+  <tr>
+    {.repeated section @}
+    <td>{value}</td>
+    {.end}
+  </tr>
 </table>
 {.end}
 """,
@@ -755,13 +797,13 @@ def ReadmeName(node):
 # Either rendered Markdown, or plain text
 README_T = T("""\
 <div id="readme" class="rendered-md">
-<div id="readme-name">{name}</div>
-{.section rendered}
-{@|raw}
-{.end}
-{.section text}
-<pre>{@}</pre>
-{.end}
+  <div id="readme-name">{name}</div>
+  {.section rendered}
+  {@|raw}
+  {.end}
+  {.section text}
+  <pre>{@}</pre>
+  {.end}
 </div>
 """,
              default_formatter='html')
@@ -788,10 +830,12 @@ def ReadmeHtml(node, rel_dir, root_node, opts):
 # Same top bar as file pages
 DIR_PAGE_T = T("""\
 <body>
-<div class="topbar">
-{crumbs|raw}{links|raw}</div>
-{listing|raw}
-{readme|raw}
+  <div class="topbar">
+    {crumbs|raw}
+    {links|raw}
+  </div>
+  {listing|raw}
+  {readme|raw}
 </body>
 </html>
 """,
