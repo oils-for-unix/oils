@@ -32,7 +32,7 @@ except ImportError:
 
 from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
 
-from doctools.util import log, M
+from doctools.util import log
 from doctools import cmark
 from doctools import pipe_table_compat
 from doctools import split_doc
@@ -109,6 +109,20 @@ def IsRelativePath(url):
             not path.startswith('/'))
 
 
+TOP_BAR_LINKS_T = T("""\
+{.section links}
+<span id="home-link">
+{.repeated section @}
+  <a href="{url|html-attr-value}">{anchor}</a>
+{.alternates with}
+  |
+{.end}
+</span>
+{.end}
+""",
+                    default_formatter='html')
+
+
 def TopBarLinks(opts, relative_url_prefix, rel_path=None):
     # type: (Any, str, Optional[str]) -> str
     """Links to the source of a file, and the --nav-url.
@@ -116,22 +130,17 @@ def TopBarLinks(opts, relative_url_prefix, rel_path=None):
     Args:
       relative_url_prefix: relative URL of the root of the tree, like ../../
     """
-    links = []
+    links = []  # type: List[Dict[str, str]]
     if rel_path is not None and opts.git_url:
-        git_url = opts.git_url % rel_path
-        links.append('<a href="%s">%s</a>' % (html.escape(
-            git_url, quote=True), html.escape(opts.git_anchor)))
+        links.append({'url': opts.git_url % rel_path, 'anchor': opts.git_anchor})
     if opts.nav_url:
         nav_url = opts.nav_url
         # Like --web-prefix, a relative path is relative to the root of the
         # tree.  Each page is at a different depth, so it needs a prefix.
         if IsRelativePath(nav_url):
             nav_url = relative_url_prefix + nav_url
-        links.append('<a href="%s">%s</a>' % (html.escape(
-            nav_url, quote=True), html.escape(opts.nav_anchor)))
-    if not links:
-        return ''
-    return '<span id="home-link">\n  %s\n</span>\n' % '\n  |\n  '.join(links)
+        links.append({'url': nav_url, 'anchor': opts.nav_anchor})
+    return TOP_BAR_LINKS_T.expand({'links': links})
 
 
 def Breadcrumb(rel_path, out_f, opts, is_file=False):
@@ -277,33 +286,46 @@ RENDERED_SLOT = '<!-- src-tree: rendered -->'
 
 # On narrow screens, the Outline is a <details> under the top bar instead of a
 # sidebar.
-FILE_PAGE_T = '''\
+#
+# For Markdown, <span id="source"> is the :target that shows the source.
+FILE_PAGE_T = T("""\
 <body>
-%(source_target)s<div class="topbar">
-%(crumbs)s%(links)s</div>
-%(mobile_outline)s
+{.section is_markdown}
+<span id="source"></span>
+{.end}
+<div class="topbar">
+{crumbs|raw}{links|raw}</div>
+{.section outline}
+<details class="mobile-outline"><summary>Outline</summary><nav class="sidelist">{@|raw}</nav></details>
+{.end}
 <div class="page">
   <main>
-%(main)s
+{main|raw}
   </main>
-  %(outline)s
+{.section outline}
+  <aside class="side right"><div class="side-inner"><div class="side-title">Outline</div><nav class="sidelist">{@|raw}</nav></div></aside>
+{.end}
 </div>
 </body>
 </html>
-'''
+""",
+                default_formatter='html')
 
-MOBILE_OUTLINE_T = '<details class="mobile-outline"><summary>Outline</summary><nav class="sidelist">%s</nav></details>'
-OUTLINE_T = '<aside class="side right"><div class="side-inner"><div class="side-title">Outline</div><nav class="sidelist">%s</nav></div></aside>'
+CODE_T = T("""\
+<div class="code"><table>{rows|raw}</table></div>
+""",
+           default_formatter='html')
 
 # Markdown is rendered by default; #source, or a line like #L12, shows the
 # source.  See web/src-tree.css.
-MARKDOWN_MAIN_T = '''\
+MARKDOWN_MAIN_T = T("""\
 <div class="view-switch"><a class="view-rendered" href="#">Rendered</a> | <a class="view-source" href="#source">Source</a></div>
-<div id="rendered" class="rendered-md">%(rendered)s</div>
+<div id="rendered" class="rendered-md">{rendered|raw}</div>
 <div id="source-view">
-%(code)s
+{code|raw}
 </div>
-'''
+""",
+                    default_formatter='html')
 
 # A class or def.  CodeOutline() uses the indent to show only top-level defs
 # and methods, not nested functions.
@@ -353,21 +375,43 @@ def CodeOutline(path, lines):
     return outline
 
 
+# The label is HTML, e.g. a Markdown heading with &amp;
+OUTLINE_T = T("""\
+{.repeated section items}
+<a class="ind{indent}" href="#{anchor|html-attr-value}">{label|raw}</a>
+{.end}
+""",
+              default_formatter='html')
+
+# A table of (line number, link), for code
+CODE_OUTLINE_T = T("""\
+<table class="outline">
+{.repeated section items}
+<tr><td class="num">{line_num}</td><td><a class="ind{indent}" href="#{anchor|html-attr-value}">{label|raw}</a></td></tr>
+{.end}
+</table>
+""",
+                   default_formatter='html')
+
+
+def _OutlineItems(outline):
+    # type: (List[Tuple[int, str, str]]) -> List[Dict[str, Any]]
+    return [{
+        'indent': indent,
+        'label': label,
+        'anchor': anchor,
+        'line_num': anchor[1:],  # L12 -> 12, for code
+    } for indent, label, anchor in outline]
+
+
 def OutlineHtml(outline):
     # type: (List[Tuple[int, str, str]]) -> str
-    return '\n'.join('<a class="ind%d" href="#%s">%s</a>' % (indent, anchor, label)
-                     for indent, label, anchor in outline)
+    return OUTLINE_T.expand({'items': _OutlineItems(outline)})
 
 
 def CodeOutlineHtml(outline):
     # type: (List[Tuple[int, str, str]]) -> str
-    """A table of (line number, link), for code."""
-    rows = []
-    for indent, label, anchor in outline:
-        rows.append(
-            '<tr><td class="num">%s</td><td><a class="ind%d" href="#%s">%s</a></td></tr>'
-            % (anchor[1:], indent, anchor, label))  # L12 -> 12
-    return '<table class="outline">\n%s\n</table>' % '\n'.join(rows)
+    return CODE_OUTLINE_T.expand({'items': _OutlineItems(outline)})
 
 
 def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
@@ -383,14 +427,14 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
     Breadcrumb(rel_path, crumbs, opts, is_file=True)
 
     counts = FILE_COUNTS_T.expand(summary)
-    code = '<div class="code"><table>%s</table></div>' % html_frag
+    code = CODE_T.expand({'rows': html_frag})
 
-    if rel_path.endswith('.md'):
+    is_markdown = rel_path.endswith('.md')
+    if is_markdown:
         # Like code, the line counts go below the outline.  CSS shows them
         # with the source.
         outline = OUTLINE_SLOT + counts
-        main = MARKDOWN_MAIN_T % {'rendered': RENDERED_SLOT, 'code': code}
-        source_target = '<span id="source"></span>\n'
+        main = MARKDOWN_MAIN_T.expand({'rendered': RENDERED_SLOT, 'code': code})
     else:
         with open(rel_path) as f:
             code_outline = CodeOutline(rel_path, f.readlines())
@@ -401,17 +445,15 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
         else:
             outline = ''
             main = counts + code
-        source_target = ''
 
     out_f.write(
-        FILE_PAGE_T % {
-            'source_target': source_target,
+        FILE_PAGE_T.expand({
+            'is_markdown': is_markdown,
             'crumbs': crumbs.getvalue(),
             'links': TopBarLinks(opts, relative_url_prefix, rel_path=rel_path),
-            'mobile_outline': MOBILE_OUTLINE_T % outline if outline else '',
-            'outline': OUTLINE_T % outline if outline else '',
+            'outline': outline,
             'main': main,
-        })
+        }))
 
 
 def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
@@ -622,19 +664,22 @@ def AddHeadingIds(html_str):
     return H_RE.sub(Repl, html_str), outline
 
 
+# Like Github: a table with the names as the header, and one row
+FRONT_MATTER_T = T("""\
+{.section pairs}
+<table class="front-matter">
+<thead><tr>{.repeated section @}<th>{name}</th>{.end}</tr></thead>
+<tr>{.repeated section @}<td>{value}</td>{.end}</tr>
+</table>
+{.end}
+""",
+                   default_formatter='html')
+
+
 def FrontMatterTable(pairs):
     # type: (List[Tuple[str, str]]) -> str
-    """Like Github: a table with the names as the header, and one row."""
-    if not pairs:
-        return ''
-    th = ''.join('<th>%s</th>' % html.escape(name) for name, _ in pairs)
-    td = ''.join('<td>%s</td>' % html.escape(value) for _, value in pairs)
-    return M('''
-        <table class="front-matter">
-        <thead><tr>%s</tr></thead>
-        <tr>%s</tr>
-        </table>
-        ''') % (th, td)
+    return FRONT_MATTER_T.expand(
+        {'pairs': [{'name': name, 'value': value} for name, value in pairs]})
 
 
 def RenderMarkdown(path, root_node, pipe_tables, toc=True):
@@ -707,26 +752,50 @@ def ReadmeName(node):
     return None
 
 
-def WriteReadme(node, rel_dir, root_node, opts, out_f):
-    # type: (DirNode, str, DirNode, Any, IO[str]) -> None
+# Either rendered Markdown, or plain text
+README_T = T("""\
+<div id="readme" class="rendered-md">
+<div id="readme-name">{name}</div>
+{.section rendered}
+{@|raw}
+{.end}
+{.section text}
+<pre>{@}</pre>
+{.end}
+</div>
+""",
+             default_formatter='html')
+
+
+def ReadmeHtml(node, rel_dir, root_node, opts):
+    # type: (DirNode, str, DirNode, Any) -> str
     """Render a dir's README.md, README.txt, or README below the listing."""
     name = ReadmeName(node)
     if name is None:
-        return
+        return ''
 
     path = os.path.join(rel_dir, name)
-
-    out_f.write('<div id="readme" class="rendered-md">\n')
-    out_f.write('<div id="readme-name">%s</div>\n' % name)
-
+    data = {'name': name, 'rendered': None, 'text': None}
     if name.endswith('.md'):
-        rendered, _ = RenderMarkdown(path, root_node, opts.pipe_table_compat)
-        out_f.write(rendered)
+        data['rendered'], _ = RenderMarkdown(path, root_node,
+                                             opts.pipe_table_compat)
     else:
         with open(path) as f:
-            out_f.write('<pre>%s</pre>\n' % html.escape(f.read()))
+            data['text'] = f.read()
+    return README_T.expand(data)
 
-    out_f.write('</div>\n')
+
+# Same top bar as file pages
+DIR_PAGE_T = T("""\
+<body>
+<div class="topbar">
+{crumbs|raw}{links|raw}</div>
+{listing|raw}
+{readme|raw}
+</body>
+</html>
+""",
+               default_formatter='html')
 
 
 def WriteDirsHtml(node,
@@ -763,24 +832,16 @@ def WriteDirsHtml(node,
             css_urls.append('%s/src-tree-md.css' % prefix)
         html_head.Write(f, title, css_urls=css_urls)
 
-        # Same top bar as file pages, without the Files menu
-        f.write(M('''
-            <body>
-            <div class="topbar">
-            '''))
-        Breadcrumb(rel_path, f, opts)
-        f.write(TopBarLinks(opts, relative_url_prefix))
-        f.write(M('''
-            </div>
-            '''))
+        crumbs = cStringIO.StringIO()
+        Breadcrumb(rel_path, crumbs, opts)
 
-        f.write(body)
-        WriteReadme(node, rel_path, root_node, opts, f)
-
-        f.write(M('''
-            </body>
-            </html>
-            '''))
+        f.write(
+            DIR_PAGE_T.expand({
+                'crumbs': crumbs.getvalue(),
+                'links': TopBarLinks(opts, relative_url_prefix),
+                'listing': body,
+                'readme': ReadmeHtml(node, rel_path, root_node, opts),
+            }))
 
     FillFilePages(node, out_dir, rel_path, root_node, opts)
 
