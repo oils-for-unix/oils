@@ -205,6 +205,27 @@ soil-run() {
   highlight-oils
 }
 
+publish-oils() {
+  ### Copy the tree from highlight-oils to a dir, in the same layout as a release
+  #
+  # Example:
+  #   doctools/src-tree.sh highlight-oils
+  #   doctools/src-tree.sh publish-oils             # to ~/www/oils-new
+  #
+  # Pages link to CSS in ../../web, relative to the root of the tree, so the
+  # tree goes in pub/src-tree.wwz, and the CSS in web/
+
+  local dest=${1:-$HOME/www/oils-new}
+
+  local tree=$dest/pub/src-tree.wwz
+  mkdir -p $tree $dest/web
+
+  cp -r _tmp/src-tree-www/. $tree/
+  cp -v web/base.css web/src-tree.css web/src-tree-md.css $dest/web/
+
+  echo "Wrote $tree/index.html"
+}
+
 highlight-other-repo() {
   ### Write an HTML tree for any git repo, as a plain dir with its own CSS
   #
