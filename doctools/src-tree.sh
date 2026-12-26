@@ -205,6 +205,27 @@ soil-run() {
   highlight-oils
 }
 
+publish-oils() {
+  ### Copy the tree from highlight-oils to a dir, in the same layout as a release
+  #
+  # Example:
+  #   doctools/src-tree.sh highlight-oils
+  #   doctools/src-tree.sh publish-oils             # to ~/www/oils-new
+  #
+  # Pages link to CSS in ../../web, relative to the root of the tree, so the
+  # tree goes in pub/src-tree.wwz, and the CSS in web/
+
+  local dest=${1:-$HOME/www/oils-new}
+
+  local tree=$dest/pub/src-tree.wwz
+  mkdir -p $tree $dest/web
+
+  cp -r _tmp/src-tree-www/. $tree/
+  cp -v web/base.css web/src-tree.css web/src-tree-md.css $dest/web/
+
+  echo "Wrote $tree/index.html"
+}
+
 highlight-other-repo() {
   ### Write an HTML tree for any git repo, as a plain dir with its own CSS
   #
@@ -220,7 +241,7 @@ highlight-other-repo() {
 
   mkdir -p "$out_dir/_web"
   out_dir=$(cd "$out_dir" && pwd)  # absolute, since we cd to the repo
-  cp -v web/base.css web/src-tree.css "$out_dir/_web"
+  cp -v web/base.css web/src-tree.css web/src-tree-md.css "$out_dir/_web"
 
   local work_dir=$REPO_ROOT/_tmp/src-tree-repo/$(basename "$repo_dir")
   mkdir -p "$work_dir"
@@ -233,7 +254,9 @@ highlight-other-repo() {
   classify $work_dir < $work_dir/manifest.txt
 
   local -a flags=(
-    --web-prefix _web --root-name "$root_name" --git-url '' --home-url ''
+    --web-prefix _web --root-name "$root_name" --git-url ''
+    --nav-url .. --nav-anchor Up
+    --pipe-table-compat
   )
 
   # micro_syntax and src_tree.py read paths relative to the repo

@@ -1,0 +1,81 @@
+/* For doctools/src_tree.py: rendered Markdown, on .md pages and in the README
+ * below a dir listing.  Loaded after src-tree.css, which has the colors like
+ * var(--border).
+ *
+ * ".rendered table" means a table inside .rendered.  CSS repeats the
+ * .rendered prefix on each rule.  (CSS nesting would avoid that, but it's from
+ * late 2023.) */
+
+.rendered {
+  /* Narrower than the listing, for readability */
+  max-width: 45em;
+  margin: 0 auto;  /* 0 on the top and bottom; auto on the sides centers it */
+  line-height: 1.4;
+}
+
+.rendered table {
+  font-family: inherit;  /* other tables are monospace, for code */
+}
+
+.rendered td {
+  border: 1px solid var(--border);
+  padding: 0.2em 0.5em;
+  vertical-align: top;
+}
+
+.rendered thead {
+  font-weight: bold;
+}
+
+.rendered pre {
+  background-color: var(--bg-gray);
+  padding: 0.5em;
+}
+
+/* Front matter, as a table like Github's: names in the header, values below.
+   Vertical lines between columns show which value goes with which name.  th
+   is a header cell, and td is a data cell. */
+.rendered table.front-matter {
+  /* on the right, on a gray background */
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 1em auto;  /* top right bottom left; auto pushes it right */
+  overflow-x: auto;  /* it may be wide */
+  padding: 0.5em 1em;
+  background-color: var(--bg-gray);
+  color: var(--accent);
+  font-size: small;
+}
+
+.rendered table.front-matter th,
+.rendered table.front-matter td {
+  border: none;
+  text-align: left;
+  padding: 0.1em 1em;
+}
+
+/* A line between columns: on the left of every cell but the first */
+.rendered table.front-matter th:not(:first-child),
+.rendered table.front-matter td:not(:first-child) {
+  border-left: 1px solid var(--accent);
+}
+
+.rendered table.front-matter th:first-child,
+.rendered table.front-matter td:first-child {
+  padding-left: 0;
+}
+
+/* The README below a dir listing */
+#readme {
+  margin-top: 2em;
+  border-top: 1px solid var(--border);
+}
+
+#readme-name {
+  text-align: right;
+  font-family: monospace;
+  color: var(--text-dim);
+  margin: 0.5em 0;
+}

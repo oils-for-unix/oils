@@ -135,6 +135,34 @@ class RenderTest(unittest.TestCase):
         h = out_file.getvalue()
         self.assert_('<div class="toclevel1"><a href="#one">' in h, h)
 
+    def testTocLink(self):
+        # type: () -> None
+        opts, _ = cmark.Options().parse_args([])
+
+        # No TOC, and no <a name> anchors
+        out_file = cStringIO.StringIO()
+        cmark.Render(opts, {},
+                     cStringIO.StringIO(NEW_DOC),
+                     out_file,
+                     insert_toc=False)
+        h = out_file.getvalue()
+        self.assert_('<div id="toc">\n</div>' in h, h)
+        self.assert_('<a name=' not in h, h)
+
+        # A link in place of the TOC
+        out_file = cStringIO.StringIO()
+        cmark.Render(opts, {},
+                     cStringIO.StringIO(NEW_DOC),
+                     out_file,
+                     insert_toc=False,
+                     toc_link='a&b.md.html')
+        h = out_file.getvalue()
+        self.assert_(
+            '<div id="toc">\n<div id="toctitle">'
+            '<a href="a&amp;b.md.html">Table of Contents</a></div>\n</div>'
+            in h, h)
+        self.assert_('<a name=' not in h, h)
+
     def testNewPrettyHref(self):
         # type: () -> None
         # New style of doc

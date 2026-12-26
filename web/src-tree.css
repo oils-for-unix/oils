@@ -1,9 +1,84 @@
-/* For doctools/{src_tree,micro_syntax} */
+/* For doctools/{src_tree,micro_syntax}
+ *
+ * Browser support: we support browsers back to 2017, when CSS grid and custom
+ * properties like var(--text) shipped everywhere.  This applies to
+ * src-tree-md.css too.
+ *
+ * Newer features are OK if the page still works without them.  Exceptions:
+ *
+ *   Feature              Everywhere by   Without it
+ *   :has()               Dec 2023        #L12 on a Markdown page shows the
+ *                                        rendered view, not the source line
+ *   scrollbar-width      Dec 2024        a wider scrollbar in the Outline
+ *   gap in a flexbox     Apr 2021        no space between the breadcrumb and
+ *                                        links when the top bar wraps
+ *   scroll-padding-top   ~2019-2021      #L12 and #heading land under the
+ *                                        sticky top bar
+ *   width: fit-content   Nov 2021        front matter is as wide as the page
+ *   user-select          2019            copying code copies line numbers
+ *                                        (Firefox before 69)
+ *   <details>            Jan 2020        old Edge shows the narrow-screen
+ *                                        Outline open, and can't collapse it
+ *
+ * revert is from 2020, but it's only used with :has(), which is newer.
+ *
+ * Avoid newer features that the page depends on, like CSS nesting (Dec 2023),
+ * which drops whole blocks of rules in older browsers.  Check dates on MDN or
+ * caniuse.com, and add new exceptions to this list.
+ *
+ * Page structure, from the templates in doctools/src_tree.py:
+ *
+ *   body
+ *     .topbar                 the breadcrumb, then links on the right
+ *     details.mobile-outline  narrow screens only: the Outline, collapsed
+ *     .page                   FILE_BODY_T
+ *       main                  the code, or rendered Markdown
+ *       aside.side            the Outline column, in a different color
+ *         .side-inner         stays in view as you scroll
+ *           .side-title       "Outline"
+ *           nav.sidelist      the links (also in details.mobile-outline)
+ *
+ * Dir pages have .listing and #readme (DIR_BODY_T) instead of .page.
+ *
+ * Layout:
+ * - CSS grid makes .page two columns, main and aside.side.  Grid is for 2D
+ *   layout: rows and columns.
+ * - Flexbox lays out a single row or column: .topbar is a row, and .sidelist
+ *   is a column.
+ * - The code outline is a plain <table>.
+ */
+
+/* Colors.  var(--text) etc. refers to these.  Syntax highlighting colors are
+ * at the bottom of this file. */
+:root {
+  --text: #444;          /* dark gray, same as base.css */
+  --text-code: #141414;  /* almost black */
+  --text-dim: #666;      /* medium gray: line numbers, counts, labels */
+  --border: #ddd;        /* light gray lines */
+  --bg-gray: #f4f4f4;    /* very light gray: code blocks, front matter */
+  --bg-side: #fbf8e9;    /* light cream: the Outline column */
+  --accent: #0047ab;     /* cobalt blue: comments, front matter */
+
+  /* Space between the window edge and the content.  Set below for narrow
+     and wide screens. */
+  --body-pad: 1em;
+}
 
 body {
   /* Arial seems thinner than the default sans-serif font */
   font-family: Arial, sans-serif;
-  color: #444;  /* same as base.css */
+  color: var(--text);
+
+  /* margin is the space OUTSIDE an element's border, and padding is the
+   * space INSIDE it.  One value like 0 applies to all 4 sides; two values
+   * like "0 auto" are top/bottom, then left/right.
+   *
+   * Browsers give body a margin of 8px.  Remove it, and use padding instead
+   * (below).  Dir pages also load base.css, which has margin: 0 auto, where
+   * auto left/right centers the page.  File pages don't, so set it here, to
+   * put the top bar in the same place. */
+  margin: 0;
+  padding: 0 var(--body-pad);
 
   /* We've designed with mobile in mind, so disable iPhone's special inflation
    * algorithm - https://developer.mozilla.org/en-US/docs/Web/CSS/text-size-adjust
@@ -13,18 +88,16 @@ body {
   -webkit-text-size-adjust: none;
 }
 
-/* Arbitrary threshold of 1000 pixels */
-
-@media screen and (max-width: 1000px) {
-  body {
-    padding: 0 1em;  /* save space on small screen */
-  }
-}
+/* Arbitrary threshold of 1000 pixels.  This is the only one in this file:
+   phones and small tablets below it, desktop above it.  (base.css uses 800
+   pixels, but we override what it sets.) */
 
 @media screen and (min-width: 1001px) {
+  :root {
+    --body-pad: 3em;  /* narrow screens use 1em, to save space */
+  }
   body {
     font-size: large;
-    padding: 0 3em;
   }
 }
 
@@ -42,7 +115,7 @@ a:hover {
 
 /* For highlighting specific lines.  Don't need an anchor! */
 :target {
-   background-color: palegoldenrod;
+   background-color: palegoldenrod;  /* light yellow */
 }
 
 /* horizontal scrollbar for code, so the long lines don't make the page small */
@@ -50,6 +123,7 @@ pre {
   overflow: auto;
 }
 
+/* For pages without a .topbar, like spec/*.test.sh.html from SpecFiles() */
 #home-link {
   float: right;  /* to the right of the breadcrumb */
 }
@@ -69,6 +143,238 @@ td {
   padding-right: 1em;
 }
 
+/* The top bar of dir and file pages: the breadcrumb, and links on the right */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5em 1.5em;
+  padding: 0.6em 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1em;
+  line-height: 1.4;
+}
+
+/* .topbar is a flexbox, and margin-left: auto pushes this link to the right.
+   It's a newer way to do what the float above does. */
+.topbar #home-link {
+  float: none;
+  margin-left: auto;  /* on the right */
+  font-size: medium;
+}
+
+/* File pages with an outline: two columns, main and aside.side.  (Without an
+   outline, there's only main, and .page is a normal block.) */
+.page.with-outline {
+  display: grid;
+  /* The outline sits right next to the content, not at the edge of a wide
+     screen, and takes the rest of the width.  It's at least 14em; a content
+     column that's too wide scrolls (.code) or wraps. */
+  grid-template-columns: minmax(0, max-content) minmax(14em, 1fr);
+  grid-gap: 2em;  /* the 2017 name for gap, which came in 2018 */
+  gap: 2em;
+}
+
+/* The Outline column has a different color.  It's a grid cell, so it's as
+   tall as the code next to it. */
+.side {
+  background-color: var(--bg-side);
+
+  /* Negative margins make the colored box bigger than its grid cell, so it
+     reaches the top bar, and the right edge of the window */
+  margin-top: -1em;  /* the top bar's margin-bottom */
+  padding-top: 1em;
+  margin-right: calc(-1 * var(--body-pad));
+}
+
+/* The box inside the column that stays in view as you scroll, and scrolls by
+   itself if it's long.  It's a separate box from .side, because a sticky box
+   only stays in view inside a taller parent.
+
+   Its scrollbar is on the left edge of the column, away from the page's
+   scrollbar: rtl puts it there, and ltr on the children keeps the text
+   normal. */
+.side-inner {
+  position: -webkit-sticky;  /* Safari before 13 (2019) */
+  position: sticky;
+  top: 0;
+  /* vh is 1% of the window's height, so 100vh is the whole window */
+  max-height: 100vh;
+  overflow-y: auto;
+  direction: rtl;
+  scrollbar-width: thin;
+  padding: 0 1em;
+}
+.side-inner > * {
+  direction: ltr;
+}
+
+/* "Outline" */
+.side-title {
+  font-weight: bold;
+  margin-bottom: 0.3em;
+}
+
+/* The links, in .side-inner, or the <details> on narrow screens */
+.sidelist {
+  display: flex;
+  flex-direction: column;
+  font-size: medium;
+  line-height: 1.5;
+}
+
+/* Code outline: a table of (line number, link) */
+.outline {
+  font-family: inherit;
+}
+.outline td {
+  padding: 0 0.5em 0 0;
+}
+.side #file-counts, .mobile-outline #file-counts {
+  text-align: left;
+  margin-top: 0.8em;
+  color: var(--text-dim);
+}
+
+.sidelist .ind1 { padding-left: 1.2em; }
+.sidelist .ind2 { padding-left: 2.4em; }
+
+.code {
+  overflow-x: auto;  /* long lines scroll, instead of widening the page */
+}
+
+/* Markdown pages show the rendered doc.  #source, or a line like #L12, shows
+ * the source instead.
+ *
+ * <span id="source"> is the first thing in the body, so the top bar stays in
+ * view.  It's also a sibling of .page and .mobile-outline, so the selector
+ * "#source:target ~ .page" means "the .page after #source, when the URL ends
+ * with #source".  And "#source ~ .page" means "on a Markdown page".
+ *
+ * Each rule below is a default, then an override with a more specific
+ * selector. */
+
+/* Rendered by default; the source on #source */
+#source-view {
+  display: none;
+}
+#source:target ~ .page #source-view {
+  display: block;
+}
+#source:target ~ .page #rendered-view {
+  display: none;
+}
+
+/* Rendered | Source, on the right in small text, like the links in the top
+   bar.  The current view is plain bold text; the other is a link. */
+.view-switch {
+  text-align: right;
+  font-size: medium;  /* like .topbar #home-link */
+  color: var(--text-dim);
+  margin-bottom: 0.5em;
+}
+#source:not(:target) ~ .page .view-rendered,
+#source:target ~ .page .view-source {
+  color: var(--text);
+  font-weight: bold;
+  cursor: default;
+}
+
+/* The line counts in a Markdown page's outline are about the source, so they
+   only show with the source */
+#source ~ .page #file-counts,
+#source ~ .mobile-outline #file-counts {
+  display: none;
+}
+#source:target ~ .page #file-counts,
+#source:target ~ .mobile-outline #file-counts {
+  display: block;
+}
+
+/* A line like #L12 also shows the source.  It's inside #source-view, so this
+   depends on a child, which only :has() can express.  Firefox got :has() in
+   Dec 2023; in older browsers, #L12 on a Markdown page shows the rendered
+   view.
+
+   These rules are separate from the ones above on purpose: a browser that
+   doesn't know :has() drops the WHOLE rule, including any other selectors in
+   it.  Each is more specific than the default it overrides above. */
+#source-view:has(:target) {
+  display: block;
+}
+body:has(#source-view :target) #rendered-view {
+  display: none;
+}
+body:has(#source-view :target) .view-source {
+  color: var(--text);
+  font-weight: bold;
+  cursor: default;
+}
+#source:not(:target) ~ .page:has(#source-view :target) .view-rendered {
+  /* Undo the bold above; revert goes back to the browser's link style */
+  color: revert;
+  font-weight: revert;
+  cursor: revert;
+}
+body:has(#source-view :target) #file-counts {
+  display: block;
+}
+
+/* Narrow screens: one column, and the Outline is a <details> under the top
+ * bar.  The page has both; CSS shows one or the other. */
+.mobile-outline {
+  display: none;
+}
+
+/* Desktop: the top bar stays in view as you scroll.  On phones it can wrap to
+   several lines, so it would take too much of the screen. */
+@media screen and (min-width: 1001px) {
+  html {
+    --topbar-height: 3em;  /* about one line, with padding */
+    scroll-padding-top: 3.5em;  /* so #L12 and #heading aren't under it */
+  }
+  .topbar {
+    position: -webkit-sticky;  /* Safari before 13 (2019) */
+    position: sticky;
+    top: 0;
+    z-index: 1;  /* in front of the page as it scrolls under */
+    background-color: white;
+    /* Span the whole window, like .side, so the page doesn't show beside it
+       as it scrolls under */
+    margin-left: calc(-1 * var(--body-pad));
+    margin-right: calc(-1 * var(--body-pad));
+    padding-left: var(--body-pad);
+    padding-right: var(--body-pad);
+  }
+  .page.with-outline {
+    /* At least as tall as the window, so the Outline column's color goes to
+       the bottom on short files */
+    min-height: 100vh;
+  }
+  .side-inner {
+    top: var(--topbar-height);
+    max-height: calc(100vh - var(--topbar-height));
+  }
+}
+
+/* Narrow screens: the collapsed view.  One column, and the Outline is in
+   details.mobile-outline, which starts collapsed. */
+@media screen and (max-width: 1000px) {
+  .page.with-outline {
+    display: block;
+  }
+  .side {
+    display: none;
+  }
+  .mobile-outline {
+    display: block;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.3em 0.6em;
+    margin-bottom: 1em;
+  }
+}
+
 .listing {
   /* Long filenames like those in spec/ can wrap, but that seems OK */
   column-width: 12em;
@@ -76,31 +382,35 @@ td {
 }
 
 .num {
-  color: #666;
+  color: var(--text-dim);
   text-align: right;
   /* Users can copy the code without copying line numbers */
   user-select: none;
+  /* Safari only understands the prefixed name, as of 2026 */
+  -webkit-user-select: none;
 }
 
 .line {
   /* like <pre> tag */
   white-space: pre;
-  color: #141414;  /* almost black */
+  color: var(--text-code);
 }
+
+/* Syntax highlighting */
 
 .spec-comment {
   font-weight: bold;
-  color: #0047ab;  /* cobalt */
+  color: var(--accent);
 }
 
 .comm {
   /* Note blog uses language.css, which is 'green' */
-  color: #0047ab;  /* cobalt */
+  color: var(--accent);
   /* font-style: italic; */
 }
 
 .str {
-  color: brown;
+  color: brown;  /* dark red */
 }
 
 .re2c {

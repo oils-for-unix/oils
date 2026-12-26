@@ -6,10 +6,6 @@ TODO:
 - dir listing:
   - should have columns
   - or add line counts, and file counts?
-  - render README.md - would be nice
-
-- Could use JSON Template {.template} like test/wild_report.py
-  - for consistent header and all that
 
 AUTO
 
@@ -22,14 +18,12 @@ import optparse
 import os
 import shutil
 import sys
-try:
-    import html
-except ImportError:
-    import cgi as html  # type: ignore
 
-from vendor.typing import Any, IO, List, Optional
+from vendor.typing import Any, Dict, IO, List, Optional, Tuple
 
-from doctools.util import log
+from doctools.util import log, IsRelativePath
+from doctools import src_outline
+from doctools import src_tree_md
 from doctools import html_head
 from test import wild_report
 from vendor import jsontemplate
@@ -63,6 +57,12 @@ def ParseSiteOpts(argv):
     p.add_option('--root-name',
                  default='OILS',
                  help='Name of the root dir in breadcrumbs')
+    p.add_option('--pipe-table-compat',
+                 action='store_true',
+                 default=False,
+                 help='Convert pipe tables like | a | b | in Markdown '
+                 '(doctools/pipe_table_compat.py)')
+
     p.add_option('--git-url',
                  default='https://github.com/oilshell/oil/blob/master/%s',
                  help='URL of a file in the repo; %s is its path.  Empty for '
@@ -70,10 +70,15 @@ def ParseSiteOpts(argv):
     p.add_option('--git-anchor',
                  default='View on Github',
                  help='Anchor text of the --git-url link')
-    p.add_option('--home-url', default='/', help='Empty for no link')
-    p.add_option('--home-anchor',
+
+    p.add_option('--nav-url',
+                 default='/',
+                 help='Link at the top right of every page.  A relative URL '
+                 'is relative to the root of the tree, e.g. .. for the dir '
+                 'containing it.  Empty for no link')
+    p.add_option('--nav-anchor',
                  default='oils.pub',
-                 help='Anchor text of the --home-url link')
+                 help='Anchor text of the --nav-url link')
 
     opts, args = p.parse_args(argv)
     if args:
@@ -81,28 +86,27 @@ def ParseSiteOpts(argv):
     return opts
 
 
-def HomeLinks(opts, rel_path=None):
-    # type: (Any, Optional[str]) -> str
-    """Links to the source of a file, and to the home page."""
-    links = []
+def TopBarLinks(opts, relative_url_prefix, rel_path=None):
+    # type: (Any, str, Optional[str]) -> List[Dict[str, str]]
+    """Links to the source of a file, and the --nav-url.
+
+    Args:
+      relative_url_prefix: relative URL of the root of the tree, like ../../
+    """
+    links = []  # type: List[Dict[str, str]]
     if rel_path is not None and opts.git_url:
-        url = opts.git_url % rel_path
-        links.append('<a href="%s">%s</a>' % (html.escape(
-            url, quote=True), html.escape(opts.git_anchor)))
-    if opts.home_url:
-        links.append('<a href="%s">%s</a>' % (html.escape(
-            opts.home_url, quote=True), html.escape(opts.home_anchor)))
-    if not links:
-        return ''
-    return '<span id="home-link">\n  %s\n</span>\n' % '\n  |\n  '.join(links)
-
-
-def Breadcrumb(rel_path, out_f, opts, is_file=False):
-    offset = -1 if is_file else 0
-    data = wild_report.MakeNav(rel_path,
-                               root_name=opts.root_name,
-                               offset=offset)
-    out_f.write(wild_report.NAV_TEMPLATE.expand({'nav': data}))
+        links.append({
+            'url': opts.git_url % rel_path,
+            'anchor': opts.git_anchor
+        })
+    if opts.nav_url:
+        nav_url = opts.nav_url
+        # Like --web-prefix, a relative path is relative to the root of the
+        # tree.  Each page is at a different depth, so it needs a prefix.
+        if IsRelativePath(nav_url):
+            nav_url = relative_url_prefix + nav_url
+        links.append({'url': nav_url, 'anchor': opts.nav_anchor})
+    return links
 
 
 # CSS class .line has white-space: pre
@@ -121,33 +125,6 @@ ROW_T = T("""\
 </tr>
 """,
           default_formatter='html')
-
-LISTING_T = T("""\
-{.section dirs}
-<h1>Dirs</h1>
-<div id="dirs" class="listing">
-  {.repeated section @}
-    <a href="{name|htmltag}/index.html">{name|html}/</a> <br/>
-  {.end}
-</div>
-{.end}
-
-{.section files}
-<h1>Files</h1>
-<div id="files" class="listing">
-  {.repeated section @}
-    <a href="{url|htmltag}">{anchor|html}</a> <br/>
-  {.end}
-</div>
-{.end}
-
-</body>
-""")
-
-FILE_COUNTS_T = T("""\
-<div id="file-counts"> {num_lines} lines, {num_sig_lines} significant </div>
-""",
-                  default_formatter='html')
 
 
 def SpecFiles(pairs, attrs_f):
@@ -234,6 +211,249 @@ def ReadFragments(in_f):
         yield path, html_frag, summary
 
 
+# Templates for every page
+#
+# PAGE_T is the shared layout: the <head>, and the top bar with the breadcrumb
+# and links.  It expands the BODY template of its group: FILE_BODY_T or
+# DIR_BODY_T.
+
+# For Markdown, <span id="source"> is the :target that shows the source.  See
+# web/src-tree.css.
+PAGE_T = T("""\
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{title}</title>
+    {.repeated section css_urls}
+    <link rel="stylesheet" type="text/css" href="{@|html-attr-value}" />
+    {.end}
+  </head>
+  <body>
+    {.section is_markdown}
+    <span id="source"></span>
+    {.end}
+    <div class="topbar">
+      {.template NAV}
+      {.section links}
+      <span id="home-link">
+        {.repeated section @}
+        <a href="{url|html-attr-value}">{anchor}</a>
+        {.alternates with}
+        |
+        {.end}
+      </span>
+      {.end}
+    </div>
+    {.template BODY}
+  </body>
+</html>
+""",
+           default_formatter='html')
+
+# For Markdown, WriteFilePage() leaves these slots for WriteDirsHtml() to fill
+# in, because rendering links needs the whole tree.
+OUTLINE_SLOT = '<!-- src-tree: outline -->'
+RENDERED_SLOT = '<!-- src-tree: rendered -->'
+
+# A file is code, with an Outline sidebar if it has functions.  Markdown is
+# rendered by default; #source, or a line like #L12, shows the source.
+#
+# On narrow screens, the Outline is a <details> under the top bar instead of a
+# sidebar.  The CSS shows one or the other.
+#
+# - <details> is collapsible without JavaScript, and starts collapsed, so the
+#   Outline doesn't push the content down on a phone.
+# - <nav> marks a block of navigation links, and <aside> marks content beside
+#   the main content.  They don't change the layout (we style them by class),
+#   but they're "landmarks" for screen readers, and reader modes can skip them.
+FILE_BODY_T = T("""\
+{.section has_outline}
+<details class="mobile-outline">
+  <summary>Outline</summary>
+  <nav class="sidelist">
+    {.template OUTLINE}
+  </nav>
+</details>
+{.end}
+<div class="page{.section has_outline} with-outline{.end}">
+  <main>
+    {.section is_markdown}
+    <div class="view-switch">
+      <a class="view-rendered" href="#">Rendered</a> |
+      <a class="view-source" href="#source">Source</a>
+    </div>
+    <div id="rendered-view" class="rendered">
+      {rendered_slot|raw}
+    </div>
+    <div id="source-view">
+      {.template CODE}
+    </div>
+    {.or}
+    {# Without an outline, the line counts go above the code}
+    {.section has_outline}
+    {.or}
+    {.template COUNTS}
+    {.end}
+    {.template CODE}
+    {.end}
+  </main>
+  {.section has_outline}
+  <aside class="side">
+    <div class="side-inner">
+      <div class="side-title">Outline</div>
+      <nav class="sidelist">
+        {.template OUTLINE}
+      </nav>
+    </div>
+  </aside>
+  {.end}
+</div>
+
+{.define OUTLINE}
+{.section is_markdown}
+{outline_slot|raw}
+{.or}
+<table class="outline">
+  {.repeated section code_outline}
+  <tr>
+    <td class="num">{line_num}</td>
+    <td><a class="ind{indent}" href="#{anchor|html-attr-value}">{label|raw}</a></td>
+  </tr>
+  {.end}
+</table>
+{.end}
+{# For Markdown, CSS shows the line counts only with the source}
+{.template COUNTS}
+{.end}
+
+{.define COUNTS}
+<div id="file-counts"> {num_lines} lines, {num_sig_lines} significant </div>
+{.end}
+
+{.define CODE}
+<div class="code">
+  <table>
+    {rows|raw}
+  </table>
+</div>
+{.end}
+""",
+                default_formatter='html')
+
+# A dir lists its dirs and files, and shows its README
+DIR_BODY_T = T("""\
+{.section dirs}
+<h1>Dirs</h1>
+<div id="dirs" class="listing">
+  {.repeated section @}
+  <a href="{name|html-attr-value}/index.html">{name}/</a> <br/>
+  {.end}
+</div>
+{.end}
+
+{.section files}
+<h1>Files</h1>
+<div id="files" class="listing">
+  {.repeated section @}
+  <a href="{url|html-attr-value}">{anchor}</a> <br/>
+  {.end}
+</div>
+{.end}
+
+{.section readme}
+<div id="readme" class="rendered">
+  <div id="readme-name">{name}</div>
+  {.section rendered}
+  {@|raw}
+  {.end}
+  {.section text}
+  <pre>{@}</pre>
+  {.end}
+</div>
+{.end}
+""",
+               default_formatter='html')
+
+FILE_GROUP = {'BODY': FILE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
+DIR_GROUP = {'BODY': DIR_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
+
+# For FillFilePages().  The label is HTML, e.g. a Markdown heading with &amp;
+OUTLINE_T = T("""\
+{.repeated section items}
+<a class="ind{indent}" href="#{anchor|html-attr-value}">{label|raw}</a>
+{.end}
+""",
+              default_formatter='html')
+
+
+def _OutlineItems(outline):
+    # type: (List[Tuple[int, str, str]]) -> List[Dict[str, Any]]
+    return [
+        {
+            'indent': indent,
+            'label': label,
+            'anchor': anchor,
+            'line_num': anchor[1:],  # L12 -> 12, for code
+        } for indent, label, anchor in outline
+    ]
+
+
+def OutlineHtml(outline):
+    # type: (List[Tuple[int, str, str]]) -> str
+    return OUTLINE_T.expand({'items': _OutlineItems(outline)})
+
+
+def _PageData(opts, title, rel_path, relative_url_prefix, css_names, is_file):
+    # type: (Any, str, str, str, List[str], bool) -> Dict[str, Any]
+    """Data for PAGE_T, which file and dir pages share."""
+    return {
+        'title':
+        title,
+        'css_urls': [
+            '%s%s/%s' % (relative_url_prefix, opts.web_prefix, name)
+            for name in css_names
+        ],
+        # A file's last part isn't a link
+        'nav':
+        wild_report.MakeNav(rel_path,
+                            root_name=opts.root_name,
+                            offset=-1 if is_file else 0),
+        'links':
+        TopBarLinks(opts,
+                    relative_url_prefix,
+                    rel_path=rel_path if is_file else None),
+    }
+
+
+def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
+    # type: (str, str, Dict[str, Any], Any, IO[str]) -> None
+    relative_url_prefix = '../' * rel_path.count('/')  # How deep are we?
+    is_markdown = rel_path.endswith('.md')
+
+    css_names = ['src-tree.css']
+    code_outline = []  # type: List[Tuple[int, str, str]]
+    if is_markdown:
+        css_names.append('src-tree-md.css')
+    else:
+        with open(rel_path) as f:
+            code_outline = src_outline.SourceCode(rel_path, f.readlines())
+
+    data = _PageData(opts, rel_path, rel_path, relative_url_prefix, css_names,
+                     True)
+    data.update({
+        'is_markdown': is_markdown,
+        'has_outline': is_markdown or bool(code_outline),
+        'code_outline': _OutlineItems(code_outline),
+        'rows': html_frag,
+        'num_lines': summary['num_lines'],
+        'num_sig_lines': summary['num_sig_lines'],
+        'outline_slot': OUTLINE_SLOT,
+        'rendered_slot': RENDERED_SLOT,
+    })
+    out_f.write(PAGE_T.expand(data, group=FILE_GROUP))
+
+
 def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
 
     i = 0
@@ -267,33 +487,9 @@ def WriteHtmlFragments(in_f, out_dir, opts, attrs_f=sys.stdout):
             pass
 
         with open(html_out, 'w') as out_f:
-            title = rel_path
+            WriteFilePage(rel_path, html_frag, summary, opts, out_f)
 
-            # How deep are we?
-            up = '../' * rel_path.count('/')
-            css_urls = ['%s%s/src-tree.css' % (up, opts.web_prefix)]
-            html_head.Write(out_f, title, css_urls=css_urls)
-
-            out_f.write('''
-      <body class="">
-      <p>
-      ''')
-            Breadcrumb(rel_path, out_f, opts, is_file=True)
-            out_f.write(HomeLinks(opts, rel_path=rel_path))
-            out_f.write('</p>\n')
-
-            out_f.write(FILE_COUNTS_T.expand(summary))
-
-            out_f.write('<table>')
-            out_f.write(html_frag)
-
-            print('%s lines=%d' % (rel_path, summary['num_lines']),
-                  file=attrs_f)
-
-            out_f.write('''
-        </table>
-      </body>
-    </html>''')
+        print('%s lines=%d' % (rel_path, summary['num_lines']), file=attrs_f)
 
         i += 1
 
@@ -371,8 +567,72 @@ def MakeTree(stdin, root_node):
         UpdateNodes(root_node, path_parts, attrs)
 
 
-def WriteDirsHtml(node, out_dir, opts, rel_path='', base_url=''):
-    #log('WriteDirectory %s %s %s', out_dir, rel_path, base_url)
+def FillFilePages(node, out_dir, rel_dir, root_node, opts):
+    # type: (DirNode, str, str, DirNode, Any) -> None
+    """Fill in the slots that WriteFilePage() left in a dir's Markdown pages."""
+    for name, attrs in node.files.iteritems():
+        if not name.endswith('.md') or attrs.get('raw'):
+            continue  # no slots, or copied and not a page
+
+        page = os.path.join(out_dir, name + '.html')
+        with open(page) as f:
+            s = f.read()
+
+        rendered, outline = src_tree_md.Render(os.path.join(rel_dir, name),
+                                               root_node,
+                                               opts.pipe_table_compat,
+                                               toc=False)
+        s = s.replace(OUTLINE_SLOT, OutlineHtml(outline))
+        s = s.replace(RENDERED_SLOT, rendered)
+
+        with open(page, 'w') as f:
+            f.write(s)
+
+
+def ReadmeName(node):
+    # type: (DirNode) -> Optional[str]
+    """README.md, README.txt, or README, if the dir has one."""
+    for name in ['README.md', 'README.txt', 'README']:
+        attrs = node.files.get(name)
+        if attrs is not None and not attrs.get('raw'):
+            return name
+    return None
+
+
+def ReadmeData(node, rel_dir, root_node, opts):
+    # type: (DirNode, str, DirNode, Any) -> Optional[Dict[str, Any]]
+    """A dir's README.md, README.txt, or README, for DIR_BODY_T."""
+    name = ReadmeName(node)
+    if name is None:
+        return None
+
+    path = os.path.join(rel_dir, name)
+    data = {
+        'name': name,
+        'rendered': None,
+        'text': None
+    }  # type: Dict[str, Any]
+    if name.endswith('.md'):
+        # The README's own page has an outline, so link to it instead of
+        # inserting a TOC here
+        data['rendered'], _ = src_tree_md.Render(path,
+                                                 root_node,
+                                                 opts.pipe_table_compat,
+                                                 toc=False,
+                                                 toc_link=name + '.html')
+    else:
+        with open(path) as f:
+            data['text'] = f.read()
+    return data
+
+
+def WriteDirsHtml(node,
+                  out_dir,
+                  opts,
+                  root_node,
+                  rel_path='',
+                  relative_url_prefix=''):
+    #log('WriteDirectory %s %s %s', out_dir, rel_path, relative_url_prefix)
 
     files = []
     for name in sorted(node.files):
@@ -387,39 +647,35 @@ def WriteDirsHtml(node, out_dir, opts, rel_path='', base_url=''):
     for name in sorted(node.dirs):
         dirs.append({'name': name})
 
-    data = {'files': files, 'dirs': dirs}
-    body = LISTING_T.expand(data)
+    css_names = ['base.css', 'src-tree.css']
+    if ReadmeName(node) is not None:
+        css_names.append('src-tree-md.css')
+
+    data = _PageData(opts, '%s - Listing' % rel_path, rel_path,
+                     relative_url_prefix, css_names, False)
+    data.update({
+        'dirs': dirs,
+        'files': files,
+        'readme': ReadmeData(node, rel_path, root_node, opts),
+    })
 
     path = os.path.join(out_dir, 'index.html')
     with open(path, 'w') as f:
+        f.write(PAGE_T.expand(data, group=DIR_GROUP))
 
-        title = '%s - Listing' % rel_path
-        prefix = base_url + opts.web_prefix
-        css_urls = ['%s/base.css' % prefix, '%s/src-tree.css' % prefix]
-        html_head.Write(f, title, css_urls=css_urls)
-
-        f.write('''
-    <body>
-      <p>
-    ''')
-        Breadcrumb(rel_path, f, opts)
-        f.write(HomeLinks(opts))
-        f.write('</p>\n')
-
-        f.write(body)
-
-        f.write('</html>')
+    FillFilePages(node, out_dir, rel_path, root_node, opts)
 
     # Recursive
     for name, child in node.dirs.iteritems():
         child_out = os.path.join(out_dir, name)
         child_rel = os.path.join(rel_path, name)
-        child_base = base_url + '../'
+        child_prefix = relative_url_prefix + '../'
         WriteDirsHtml(child,
                       child_out,
                       opts,
+                      root_node,
                       rel_path=child_rel,
-                      base_url=child_base)
+                      relative_url_prefix=child_prefix)
 
 
 def ReadNetString(in_f):
@@ -508,7 +764,7 @@ def main(argv):
         if 0:
             DebugPrint(root_node)
 
-        WriteDirsHtml(root_node, out_dir, opts)
+        WriteDirsHtml(root_node, out_dir, opts, root_node)
 
     else:
         raise RuntimeError('Invalid action %r' % action)

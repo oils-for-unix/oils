@@ -73,3 +73,9 @@ the file is updated.  Search for related tests with `grep <feature> spec/*.test.
 - Make it work in Python first; then check the C++ translation with
   `ninja _bin/cxx-asan/osh` and `test/spec-cpp.sh run-file <name>`.
 - Keep diffs small and focused.
+
+## Lessons from Code Review
+
+- [doc/code-reviews/2026-12-src-tree.md](doc/code-reviews/2026-12-src-tree.md) - avoid
+  shotgun parsing, readable regexes and templates, and reuse the repo's
+  infrastructure.
