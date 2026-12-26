@@ -136,10 +136,23 @@ _my_default_completion() {
           esac
           ;;
       esac  # script
+
+      # The distro loader installs a command-specific completion that hides
+      # our actions on the next TAB (#797). Complete file arguments here
+      # instead, preserving spaces in filenames. Written with OpenAI Codex.
+      case $script in
+        *.sh|*Auto|*_test.py)
+          local path
+          COMPREPLY=()
+          while IFS= read -r path; do
+            COMPREPLY+=("$path")
+          done < <(compgen -A file -- "$cur")
+          return
+          ;;
+      esac
       ;;
   esac  # $COMP_CWORD
 
-  # Need this for for ./run.sh action <filename>  There is an "if" in that clause.
   test -n "$_comp_fallback" && "$_comp_fallback" "$@"
 }
 
