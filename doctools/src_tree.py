@@ -283,7 +283,7 @@ FILE_BODY_T = T("""\
       <a class="view-rendered" href="#">Rendered</a> |
       <a class="view-source" href="#source">Source</a>
     </div>
-    <div id="rendered" class="rendered-md">
+    <div id="rendered-view" class="rendered">
       {rendered_slot|raw}
     </div>
     <div id="source-view">
@@ -299,7 +299,7 @@ FILE_BODY_T = T("""\
     {.end}
   </main>
   {.section has_outline}
-  <aside class="side right">
+  <aside class="side">
     <div class="side-inner">
       <div class="side-title">Outline</div>
       <nav class="sidelist">
@@ -362,7 +362,7 @@ DIR_BODY_T = T("""\
 {.end}
 
 {.section readme}
-<div id="readme" class="rendered-md">
+<div id="readme" class="rendered">
   <div id="readme-name">{name}</div>
   {.section rendered}
   {@|raw}

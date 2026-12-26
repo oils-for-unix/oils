@@ -1,74 +1,81 @@
 /* For doctools/src_tree.py: rendered Markdown, on .md pages and in the README
- * below a dir listing.  Loaded after src-tree.css.  */
+ * below a dir listing.  Loaded after src-tree.css, which has the colors like
+ * var(--border).
+ *
+ * ".rendered table" means a table inside .rendered.  CSS repeats the
+ * .rendered prefix on each rule.  (CSS nesting would avoid that, but it's from
+ * late 2023.) */
 
-/* Narrower than the listing, for readability */
-.rendered-md {
+.rendered {
+  /* Narrower than the listing, for readability */
   max-width: 45em;
-  margin: 0 auto;  /* centered */
+  margin: 0 auto;  /* 0 on the top and bottom; auto on the sides centers it */
   line-height: 1.4;
 }
 
-.rendered-md table {
+.rendered table {
   font-family: inherit;  /* other tables are monospace, for code */
 }
 
-.rendered-md td {
-  border: 1px solid #ddd;
+.rendered td {
+  border: 1px solid var(--border);
   padding: 0.2em 0.5em;
   vertical-align: top;
 }
 
-.rendered-md thead {
+.rendered thead {
   font-weight: bold;
 }
 
-.rendered-md pre {
-  background-color: #f6f6f6;
+.rendered pre {
+  background-color: var(--bg-gray);
   padding: 0.5em;
 }
 
 /* Front matter, as a table like Github's: names in the header, values below.
-   Vertical lines between columns show which value goes with which name. */
-.rendered-md table.front-matter {
+   Vertical lines between columns show which value goes with which name.  th
+   is a header cell, and td is a data cell. */
+.rendered table.front-matter {
   /* on the right, on a gray background */
   display: block;
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
-  margin: 0 0 1em auto;
+  margin: 0 0 1em auto;  /* top right bottom left; auto pushes it right */
   overflow-x: auto;  /* it may be wide */
   padding: 0.5em 1em;
-  background-color: #f2f2f2;
-  color: darkblue;
+  background-color: var(--bg-gray);
+  color: var(--accent);
   font-size: small;
 }
 
-.rendered-md table.front-matter th,
-.rendered-md table.front-matter td {
+.rendered table.front-matter th,
+.rendered table.front-matter td {
   border: none;
   text-align: left;
   padding: 0.1em 1em;
 }
 
-.rendered-md table.front-matter th + th,
-.rendered-md table.front-matter td + td {
-  border-left: 1px solid darkblue;
+/* A line between columns: on the left of every cell but the first */
+.rendered table.front-matter th:not(:first-child),
+.rendered table.front-matter td:not(:first-child) {
+  border-left: 1px solid var(--accent);
 }
 
-.rendered-md table.front-matter th:first-child,
-.rendered-md table.front-matter td:first-child {
+.rendered table.front-matter th:first-child,
+.rendered table.front-matter td:first-child {
   padding-left: 0;
 }
 
 /* The README below a dir listing */
 #readme {
   margin-top: 2em;
-  border-top: 1px solid #ccc;
+  border-top: 1px solid var(--border);
 }
 
 #readme-name {
   text-align: right;
   font-family: monospace;
-  color: #666;
+  color: var(--text-dim);
   margin: 0.5em 0;
 }
