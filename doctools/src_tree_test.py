@@ -14,6 +14,8 @@ class SrcTreeTest(unittest.TestCase):
         src_tree.UpdateNodes(root, ['pglu', 'plan.py'], {'lines': '10'})
         src_tree.UpdateNodes(root, ['pglu', 'big.md'], {'raw': '1'})
         src_tree.UpdateNodes(root, ['doc', 'pglu', 'README.md'], {})
+        src_tree.UpdateNodes(root, ['pglu', 'a b.py'], {'lines': '1'})
+        src_tree.UpdateNodes(root, ['pglu', 'c', 'a:b.py'], {'lines': '1'})
 
         for href, expected in [
             ('plan.py', 'plan.py.html'),
@@ -27,10 +29,38 @@ class SrcTreeTest(unittest.TestCase):
             ('../../outside', '../../outside'),
             ('https://example.com/a.py', 'https://example.com/a.py'),
             ('#section', '#section'),
+            # The ?query and #frag are kept
+            ('plan.py?x=1#L3', 'plan.py.html?x=1#L3'),
+            # Percent-encoded
+            ('a%20b.py', 'a%20b.py.html'),
+            # A : after the first / isn't a scheme
+            ('c/a:b.py', 'c/a:b.py.html'),
+            # Absolute paths aren't in the tree
+            ('/pglu/plan.py', '/pglu/plan.py'),
+            ('mailto:a@example.com', 'mailto:a@example.com'),
         ]:
             html = '<a href="%s">x</a>' % href
             actual = src_tree.FixLinks(html, 'pglu', root)
             self.assertEqual('<a href="%s">x</a>' % expected, actual, href)
+
+    def testIsRelativePath(self):
+        for url in ['..', 'a.html', 'a/b.html', './', 'a/b:c', 'a?x#y']:
+            self.assertTrue(src_tree.IsRelativePath(url), url)
+        for url in [
+                # absolute URI, with a scheme
+                'https://oils.pub/',
+                'mailto:a@example.com',
+                # network-path
+                '//oils.pub/',
+                # absolute-path
+                '/',
+                '/www/',
+                # same-document
+                '#frag',
+                '?q',
+                '',
+        ]:
+            self.assertFalse(src_tree.IsRelativePath(url), url)
 
     def testFrontMatterTable(self):
         self.assertEqual('', src_tree.FrontMatterTable([]))
@@ -56,6 +86,7 @@ class SrcTreeTest(unittest.TestCase):
                           (0, 'Bar()', 'L5')],
                          src_tree.CodeOutline('x.py', lines))
 
+        # g() is indented, so it's skipped, like nested Python functions
         lines = M('''
             f() {
               g() { echo; }

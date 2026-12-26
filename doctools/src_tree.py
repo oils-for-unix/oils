@@ -23,6 +23,8 @@ import os
 import re
 import shutil
 import sys
+import urllib
+import urlparse
 try:
     import html
 except ImportError:
@@ -30,7 +32,7 @@ except ImportError:
 
 from vendor.typing import Any, Dict, IO, List, Optional, Set, Tuple
 
-from doctools.util import log
+from doctools.util import log, M
 from doctools import cmark
 from doctools import pipe_table_compat
 from doctools import split_doc
@@ -96,24 +98,37 @@ def ParseSiteOpts(argv):
     return opts
 
 
-def HomeLinks(opts, up, rel_path=None):
+def IsRelativePath(url):
+    # type: (str) -> bool
+    """A relative-path reference in RFC 3986 section 4.2, like .. or a/b.html
+
+    Not https://x, mailto:x, //host/x, /x, or #frag.
+    """
+    scheme, netloc, path, _, _ = urlparse.urlsplit(url)
+    return (not scheme and not netloc and path != '' and
+            not path.startswith('/'))
+
+
+def TopBarLinks(opts, relative_url_prefix, rel_path=None):
     # type: (Any, str, Optional[str]) -> str
     """Links to the source of a file, and the --nav-url.
 
     Args:
-      up: relative URL of the root of the tree, like ../../
+      relative_url_prefix: relative URL of the root of the tree, like ../../
     """
     links = []
     if rel_path is not None and opts.git_url:
-        url = opts.git_url % rel_path
+        git_url = opts.git_url % rel_path
         links.append('<a href="%s">%s</a>' % (html.escape(
-            url, quote=True), html.escape(opts.git_anchor)))
+            git_url, quote=True), html.escape(opts.git_anchor)))
     if opts.nav_url:
-        url = opts.nav_url
-        if not url.startswith('/') and ':' not in url:  # relative
-            url = up + url
+        nav_url = opts.nav_url
+        # Like --web-prefix, a relative path is relative to the root of the
+        # tree.  Each page is at a different depth, so it needs a prefix.
+        if IsRelativePath(nav_url):
+            nav_url = relative_url_prefix + nav_url
         links.append('<a href="%s">%s</a>' % (html.escape(
-            url, quote=True), html.escape(opts.nav_anchor)))
+            nav_url, quote=True), html.escape(opts.nav_anchor)))
     if not links:
         return ''
     return '<span id="home-link">\n  %s\n</span>\n' % '\n  |\n  '.join(links)
@@ -290,8 +305,23 @@ MARKDOWN_MAIN_T = '''\
 </div>
 '''
 
-PY_DEF_RE = re.compile(r'^( *)(class|def) (\w+)')
-SH_FUNC_RE = re.compile(r'^([A-Za-z_][\w-]*)\(\)')
+# A class or def.  CodeOutline() uses the indent to show only top-level defs
+# and methods, not nested functions.
+PY_DEF_RE = re.compile(
+    r'''
+    ^ ( [ ]* )            # indent, 4 spaces per level
+    ( class | def ) [ ]
+    ( \w+ )               # name
+    ''', re.VERBOSE)
+
+# A shell function like f() or my-func(), at the start of a line.  Indented
+# ones are nested functions, or text in a here doc, so we skip them.
+# 'function f {' isn't detected.
+SH_FUNC_RE = re.compile(
+    r'''
+    ^ ( [A-Za-z_] [\w-]* )  # name, which may have - in shell
+    \(\)
+    ''', re.VERBOSE)
 SHELL_EXTS = ('.sh', '.bash', '.osh', '.ysh')
 
 
@@ -342,10 +372,11 @@ def CodeOutlineHtml(outline):
 
 def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
     # type: (str, str, Dict[str, Any], Any, IO[str]) -> None
-    up = '../' * rel_path.count('/')  # How deep are we?
-    css_urls = ['%s%s/src-tree.css' % (up, opts.web_prefix)]
+    relative_url_prefix = '../' * rel_path.count('/')  # How deep are we?
+    css_urls = ['%s%s/src-tree.css' % (relative_url_prefix, opts.web_prefix)]
     if rel_path.endswith('.md'):
-        css_urls.append('%s%s/src-tree-md.css' % (up, opts.web_prefix))
+        css_urls.append('%s%s/src-tree-md.css' %
+                        (relative_url_prefix, opts.web_prefix))
     html_head.Write(out_f, rel_path, css_urls=css_urls)
 
     crumbs = cStringIO.StringIO()
@@ -376,7 +407,7 @@ def WriteFilePage(rel_path, html_frag, summary, opts, out_f):
         FILE_PAGE_T % {
             'source_target': source_target,
             'crumbs': crumbs.getvalue(),
-            'links': HomeLinks(opts, up, rel_path=rel_path),
+            'links': TopBarLinks(opts, relative_url_prefix, rel_path=rel_path),
             'mobile_outline': MOBILE_OUTLINE_T % outline if outline else '',
             'outline': OUTLINE_T % outline if outline else '',
             'main': main,
@@ -497,8 +528,6 @@ def MakeTree(stdin, root_node):
         UpdateNodes(root_node, path_parts, attrs)
 
 
-README_NAMES = ['README.md', 'README.txt', 'README']
-
 def _Lookup(root_node, path):
     # type: (DirNode, str) -> Tuple[Optional[DirNode], Optional[Dict[str, str]]]
     """Find a path in the tree.
@@ -522,8 +551,13 @@ def _Lookup(root_node, path):
     return None, node.files.get(last)
 
 
-# Relative links, not http://, mailto:, or #anchor
-HREF_RE = re.compile(r'href="([^"#:]+)(#[^"]*)?"')
+# An href attribute.  FixLinks() parses the URL with urlparse.
+HREF_RE = re.compile(
+    r'''
+    href="
+    ( [^"]* )   # the URL, which is HTML-escaped
+    "
+    ''', re.VERBOSE)
 
 
 def FixLinks(html_str, rel_dir, root_node):
@@ -535,17 +569,26 @@ def FixLinks(html_str, rel_dir, root_node):
 
     def Repl(m):
         href = m.group(1)
-        frag = m.group(2) or ''
+        if not IsRelativePath(href):
+            return m.group(0)  # https://, mailto:, /x, or #frag
 
-        path = os.path.normpath(os.path.join(rel_dir, href))
-        dir_node, attrs = _Lookup(root_node, path)
+        scheme, netloc, path, query, frag = urlparse.urlsplit(href)
+
+        # a%20b.md is the file 'a b.md'.  A path with & is HTML-escaped as
+        # &amp; here, so it won't be found; that's OK.
+        tree_path = os.path.normpath(
+            os.path.join(rel_dir, urllib.unquote(path)))
+        dir_node, attrs = _Lookup(root_node, tree_path)
         if dir_node is not None:
-            href = href.rstrip('/') + '/index.html'
+            path = path.rstrip('/') + '/index.html'
         elif attrs is not None and not attrs.get('raw'):
-            href += '.html'
-        # else it's a raw file, or not in the tree; leave it alone
+            path += '.html'
+        else:
+            return m.group(0)  # a raw file, or not in the tree
 
-        return 'href="%s%s"' % (href, frag)
+        # Keep the ?query and #frag
+        return 'href="%s"' % urlparse.urlunsplit(
+            (scheme, netloc, path, query, frag))
 
     return HREF_RE.sub(Repl, html_str)
 
@@ -586,8 +629,12 @@ def FrontMatterTable(pairs):
         return ''
     th = ''.join('<th>%s</th>' % html.escape(name) for name, _ in pairs)
     td = ''.join('<td>%s</td>' % html.escape(value) for _, value in pairs)
-    return ('<table class="front-matter">\n<thead><tr>%s</tr></thead>\n'
-            '<tr>%s</tr>\n</table>\n' % (th, td))
+    return M('''
+        <table class="front-matter">
+        <thead><tr>%s</tr></thead>
+        <tr>%s</tr>
+        </table>
+        ''') % (th, td)
 
 
 def RenderMarkdown(path, root_node, pipe_tables, toc=True):
@@ -653,7 +700,7 @@ def FillFilePages(node, out_dir, rel_dir, root_node, opts):
 def ReadmeName(node):
     # type: (DirNode) -> Optional[str]
     """README.md, README.txt, or README, if the dir has one."""
-    for name in README_NAMES:
+    for name in ['README.md', 'README.txt', 'README']:
         attrs = node.files.get(name)
         if attrs is not None and not attrs.get('raw'):
             return name
@@ -682,8 +729,13 @@ def WriteReadme(node, rel_dir, root_node, opts, out_f):
     out_f.write('</div>\n')
 
 
-def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
-    #log('WriteDirectory %s %s %s', out_dir, rel_path, base_url)
+def WriteDirsHtml(node,
+                  out_dir,
+                  opts,
+                  root_node,
+                  rel_path='',
+                  relative_url_prefix=''):
+    #log('WriteDirectory %s %s %s', out_dir, rel_path, relative_url_prefix)
 
     files = []
     for name in sorted(node.files):
@@ -705,22 +757,30 @@ def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
     with open(path, 'w') as f:
 
         title = '%s - Listing' % rel_path
-        prefix = base_url + opts.web_prefix
+        prefix = relative_url_prefix + opts.web_prefix
         css_urls = ['%s/base.css' % prefix, '%s/src-tree.css' % prefix]
         if ReadmeName(node) is not None:
             css_urls.append('%s/src-tree-md.css' % prefix)
         html_head.Write(f, title, css_urls=css_urls)
 
         # Same top bar as file pages, without the Files menu
-        f.write('<body>\n<div class="topbar">\n')
+        f.write(M('''
+            <body>
+            <div class="topbar">
+            '''))
         Breadcrumb(rel_path, f, opts)
-        f.write(HomeLinks(opts, base_url))
-        f.write('</div>\n')
+        f.write(TopBarLinks(opts, relative_url_prefix))
+        f.write(M('''
+            </div>
+            '''))
 
         f.write(body)
         WriteReadme(node, rel_path, root_node, opts, f)
 
-        f.write('</body>\n</html>')
+        f.write(M('''
+            </body>
+            </html>
+            '''))
 
     FillFilePages(node, out_dir, rel_path, root_node, opts)
 
@@ -728,13 +788,13 @@ def WriteDirsHtml(node, out_dir, opts, root_node, rel_path='', base_url=''):
     for name, child in node.dirs.iteritems():
         child_out = os.path.join(out_dir, name)
         child_rel = os.path.join(rel_path, name)
-        child_base = base_url + '../'
+        child_prefix = relative_url_prefix + '../'
         WriteDirsHtml(child,
                       child_out,
                       opts,
                       root_node,
                       rel_path=child_rel,
-                      base_url=child_base)
+                      relative_url_prefix=child_prefix)
 
 
 def ReadNetString(in_f):
