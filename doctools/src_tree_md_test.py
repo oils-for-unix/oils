@@ -1,6 +1,7 @@
 #!/usr/bin/env python2
 from __future__ import print_function
 
+import cStringIO
 import unittest
 
 from doctools import src_tree
@@ -11,12 +12,17 @@ from doctools.util import M
 class SrcTreeMdTest(unittest.TestCase):
 
     def testFixHrefs(self):
+        files_tsv = ''.join(
+            '\t'.join(row) + '\n' for row in [
+                src_tree.FILES_TSV_HEADER,
+                ['pglu/plan.py', '10', '8', '0'],
+                ['pglu/big.md', '5000', '4000', '1'],
+                ['doc/pglu/README.md', '3', '2', '0'],
+                ['pglu/a b.py', '1', '1', '0'],
+                ['pglu/c/a:b.py', '1', '1', '0'],
+            ])
         root = src_tree.DirNode()
-        src_tree.UpdateNodes(root, ['pglu', 'plan.py'], {'lines': '10'})
-        src_tree.UpdateNodes(root, ['pglu', 'big.md'], {'raw': '1'})
-        src_tree.UpdateNodes(root, ['doc', 'pglu', 'README.md'], {})
-        src_tree.UpdateNodes(root, ['pglu', 'a b.py'], {'lines': '1'})
-        src_tree.UpdateNodes(root, ['pglu', 'c', 'a:b.py'], {'lines': '1'})
+        src_tree.MakeTree(cStringIO.StringIO(files_tsv), root)
 
         for href, expected in [
             ('plan.py', 'plan.py.html'),

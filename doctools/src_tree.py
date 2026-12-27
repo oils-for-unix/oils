@@ -5,7 +5,6 @@ It has dir listings, source code highlighting with micro-syntax, and Markdown
 rendering with cmark.
 
 TODO:
-- recursive subtree stats, like ncdu
 - overview.html and for-translation.html should link to these files, not Github
 """
 from __future__ import print_function
@@ -192,6 +191,9 @@ PAGE_T = T("""\
     {.repeated section css_urls}
     <link rel="stylesheet" type="text/css" href="{@|html-attr-value}" />
     {.end}
+    {.repeated section js_urls}
+    <script type="text/javascript" src="{@|html-attr-value}"></script>
+    {.end}
   </head>
   <body>
     {.section is_markdown}
@@ -199,6 +201,9 @@ PAGE_T = T("""\
     {.end}
     <div class="top-bar">
       {.template NAV}
+      {.section sloc}
+      <span class="sloc">{@} sloc</span>  {# dir pages}
+      {.end}
       {.section links}
       <span id="home-link">
         {.repeated section @}
@@ -305,25 +310,93 @@ FILE_BODY_T = T("""\
 """,
                 default_formatter='html')
 
-# A dir lists its dirs and files, and shows its README
+# A dir lists its dirs and files, and shows its README.
+#
+# There are 2 views of the listings: Compact, which is the default, and Details,
+# which is sortable tables.  web/src-tree.js switches between them, because the
+# sort order is also in the URL, like #view=details&t:files=0d
 DIR_BODY_T = T("""\
+<div class="dir-page">
+<div class="view-switch">
+  <a class="view-compact" href="#">Compact</a> |
+  <a class="view-details" href="#view=details">Details</a>
+</div>
+
+<div class="dir-compact">
 {.section dirs}
 <h1>Dirs</h1>
-<div id="dirs" class="listing">
+<div class="listing">
   {.repeated section @}
-  <a href="{name|html-attr-value}/index.html">{name}/</a> <br/>
+  <div class="entry">
+    <span class="count">{num_sig_lines}</span>
+    <a href="{name|html-attr-value}/index.html">{name}/</a>
+  </div>
   {.end}
 </div>
 {.end}
 
 {.section files}
 <h1>Files</h1>
-<div id="files" class="listing">
+<div class="listing">
   {.repeated section @}
-  <a href="{url|html-attr-value}">{anchor}</a> <br/>
+  <div class="entry">
+    <span class="count">{num_sig_lines}</span>
+    <a href="{url|html-attr-value}">{name}</a>
+  </div>
   {.end}
 </div>
 {.end}
+</div>
+
+<div class="dir-details">
+<div id="status"></div>  {# errors from table-sort.js}
+
+{.section dirs}
+<section>
+<h1>Dirs</h1>
+<table id="dirs" class="listing-table">
+  <colgroup>  {# for table-sort.js}
+    <col type="number">
+    <col type="case-insensitive">
+  </colgroup>
+  <thead>
+    <tr> <th class="count">Sig Lines</th> <th>Name</th> </tr>
+  </thead>
+  <tbody>
+  {.repeated section @}
+  <tr>
+    <td class="count">{num_sig_lines}</td>
+    <td><a href="{name|html-attr-value}/index.html">{name}/</a></td>
+  </tr>
+  {.end}
+  </tbody>
+</table>
+</section>
+{.end}
+
+{.section files}
+<section>
+<h1>Files</h1>
+<table id="files" class="listing-table">
+  <colgroup>  {# for table-sort.js}
+    <col type="number">
+    <col type="case-insensitive">
+  </colgroup>
+  <thead>
+    <tr> <th class="count">Sig Lines</th> <th>Name</th> </tr>
+  </thead>
+  <tbody>
+  {.repeated section @}
+  <tr>
+    <td class="count">{num_sig_lines}</td>
+    <td><a href="{url|html-attr-value}">{name}</a></td>
+  </tr>
+  {.end}
+  </tbody>
+</table>
+</section>
+{.end}
+</div>
 
 {.section readme}
 <div id="readme" class="rendered">
@@ -336,6 +409,7 @@ DIR_BODY_T = T("""\
   {.end}
 </div>
 {.end}
+</div>
 """,
                default_formatter='html')
 
@@ -398,16 +472,18 @@ def _TopBarLinks(opts, relative_url_prefix, rel_path=None):
     return links
 
 
-def _PageData(opts, title, rel_path, relative_url_prefix, css_names, is_file):
-    # type: (Any, str, str, str, List[str], bool) -> Dict[str, Any]
-    """Data for PAGE_T, which file and dir pages share."""
+def _PageData(opts, title, rel_path, relative_url_prefix, css_names,
+              js_names, is_file):
+    # type: (Any, str, str, str, List[str], List[str], bool) -> Dict[str, Any]
+    """Data for PAGE_T, which file and dir pages share.
+
+    CSS and JS files are in opts.web_prefix.
+    """
+    web_dir = relative_url_prefix + opts.web_prefix
     return {
-        'title':
-        title,
-        'css_urls': [
-            '%s%s/%s' % (relative_url_prefix, opts.web_prefix, name)
-            for name in css_names
-        ],
+        'title': title,
+        'css_urls': ['%s/%s' % (web_dir, name) for name in css_names],
+        'js_urls': ['%s/%s' % (web_dir, name) for name in js_names],
         # A file's last part isn't a link
         'nav':
         wild_report.MakeNav(rel_path,
@@ -435,7 +511,7 @@ def _WriteFilePage(rel_path, html_frag, summary, opts, out_f):
                 rel_path, f.readlines())
 
     data = _PageData(opts, rel_path, rel_path, relative_url_prefix, css_names,
-                     True)
+                     [], True)
     data.update({
         'is_markdown': is_markdown,
         'has_outline': is_markdown or bool(code_outline),
@@ -449,12 +525,14 @@ def _WriteFilePage(rel_path, html_frag, summary, opts, out_f):
     out_f.write(PAGE_T.expand(data, group=FILE_GROUP))
 
 
-def WriteFilePages(in_f, out_dir, opts, attrs_f=sys.stdout):
-
+def WriteFilePages(in_f, out_dir, opts, files_f=sys.stdout):
+    # type: (IO[str], str, Any, IO[str]) -> None
+    """Write a page for each file, and a row of FILES_TSV_HEADER for each."""
     i = 0
     for rel_path, html_frag, summary in ReadFragments(in_f):
         html_size = len(html_frag)
-        if html_size > 300000:
+        raw = html_size > 300000
+        if raw:
             out_path = os.path.join(out_dir, rel_path)
             try:
                 os.makedirs(os.path.dirname(out_path))
@@ -463,30 +541,31 @@ def WriteFilePages(in_f, out_dir, opts, attrs_f=sys.stdout):
 
             shutil.copyfile(rel_path, out_path)
 
-            # Attrs are parsed by MakeTree(), and then used by WriteDirsHtml().
-            # So we can print the right link.
-            print('%s raw=1' % rel_path, file=attrs_f)
-
             file_size = os.path.getsize(rel_path)
             log('Big HTML fragment of %.1f KB', float(html_size) / 1000)
             log('Copied %s -> %s, %.1f KB', rel_path, out_path,
                 float(file_size) / 1000)
+        else:
+            html_out = os.path.join(out_dir, rel_path + '.html')
 
-            continue
+            try:
+                os.makedirs(os.path.dirname(html_out))
+            except OSError:
+                pass
 
-        html_out = os.path.join(out_dir, rel_path + '.html')
+            with open(html_out, 'w') as out_f:
+                _WriteFilePage(rel_path, html_frag, summary, opts, out_f)
+            i += 1
 
-        try:
-            os.makedirs(os.path.dirname(html_out))
-        except OSError:
-            pass
-
-        with open(html_out, 'w') as out_f:
-            _WriteFilePage(rel_path, html_frag, summary, opts, out_f)
-
-        print('%s lines=%d' % (rel_path, summary['num_lines']), file=attrs_f)
-
-        i += 1
+        # MakeTree() reads this, so WriteDirsHtml() can link to raw files and
+        # show line counts
+        row = [
+            rel_path,
+            str(summary['num_lines']),
+            str(summary['num_sig_lines']),
+            '1' if raw else '0'
+        ]
+        print('\t'.join(row), file=files_f)
 
     log('Wrote %d file pages', i)
 
@@ -499,11 +578,12 @@ class DirNode:
 
     def __init__(self):
         # type: () -> None
-        self.files = {}  # filename -> attrs dict
+        self.files = {}  # filename -> attrs dict, from MakeTree()
         self.dirs = {}  # subdir name -> DirNode object
 
-        # Can accumulate total lines here
-        self.subtree_stats = {}  # name -> value
+        # Totals for the whole subtree, from SumLines()
+        self.num_lines = 0
+        self.num_sig_lines = 0
 
 
 def DebugPrint(node, indent=0):
@@ -514,7 +594,8 @@ def DebugPrint(node, indent=0):
         print('%s%s - %s' % (ind, name, node.files[name]))
 
     for name, child in node.dirs.iteritems():
-        print('%s%s/ - %s' % (ind, name, child.subtree_stats))
+        print('%s%s/ - %d lines, %d significant' %
+              (ind, name, child.num_lines, child.num_sig_lines))
         DebugPrint(child, indent=indent + 1)
 
 
@@ -532,41 +613,61 @@ def UpdateNodes(node, path_parts, attrs):
             node.dirs[first] = child
 
         UpdateNodes(child, rest, attrs)
-        # TODO: Update subtree_stats
 
     else:
         # leaf node
         node.files[first] = attrs
 
 
-def MakeTree(stdin, root_node):
-    """Reads a stream of lines Each line contains a path and key=value attrs.
+# The columns of files.tsv, written by WriteFilePages() and read by MakeTree()
+FILES_TSV_HEADER = ['path', 'num_lines', 'num_sig_lines', 'raw']
 
-    - Doesn't handle filenames with spaces
-    - Doesn't handle empty dirs that are leaves (since only files are first
-      class)
+
+def MakeTree(in_f, root_node):
+    # type: (IO[str], DirNode) -> None
+    """Read files.tsv into a tree of DirNode.
+
+    Each file's attrs are like {'num_lines': 345, 'num_sig_lines': 200, 'raw':
+    False}.  Dirs that have no files aren't in the tree.
     """
-    for line in sys.stdin:
-        parts = line.split()
-        path = parts[0]
+    header = in_f.readline().rstrip('\n').split('\t')
+    if header != FILES_TSV_HEADER:
+        raise RuntimeError('Expected header %s, got %s' %
+                           (FILES_TSV_HEADER, header))
 
-        # Examples:
-        # {'lines': '345'}
-        # {'raw': '1'}
-        attrs = {}
-        for part in parts[1:]:
-            k, v = part.split('=')
-            attrs[k] = v
+    for line in in_f:
+        row = line.rstrip('\n').split('\t')
+        if len(row) != len(FILES_TSV_HEADER):
+            raise RuntimeError('Expected %d columns: %r' %
+                               (len(FILES_TSV_HEADER), line))
+        path, num_lines, num_sig_lines, raw = row
 
-        path_parts = path.split('/')
-        UpdateNodes(root_node, path_parts, attrs)
+        attrs = {
+            'num_lines': int(num_lines),
+            'num_sig_lines': int(num_sig_lines),
+            'raw': raw == '1',
+        }
+        UpdateNodes(root_node, path.split('/'), attrs)
+
+
+def SumLines(node):
+    # type: (DirNode) -> None
+    """Set the line totals of each dir in the tree, after MakeTree()."""
+    for attrs in node.files.itervalues():
+        node.num_lines += attrs['num_lines']
+        node.num_sig_lines += attrs['num_sig_lines']
+
+    for child in node.dirs.itervalues():
+        SumLines(child)
+        node.num_lines += child.num_lines
+        node.num_sig_lines += child.num_sig_lines
 
 
 def FillFilePages(node, out_dir, rel_dir, root_node, opts):
     # type: (DirNode, str, str, DirNode, Any) -> None
     """Fill in the slots that _WriteFilePage() left in a dir's Markdown pages."""
     for name, attrs in node.files.iteritems():
-        if not name.endswith('.md') or attrs.get('raw'):
+        if not name.endswith('.md') or attrs['raw']:
             continue  # no slots, or copied and not a page
 
         page = os.path.join(out_dir, name + '.html')
@@ -590,7 +691,7 @@ def ReadmeName(node):
     """README.md, README.txt, or README, if the dir has one."""
     for name in ['README.md', 'README.txt', 'README']:
         attrs = node.files.get(name)
-        if attrs is not None and not attrs.get('raw'):
+        if attrs is not None and not attrs['raw']:
             return name
     return None
 
@@ -623,6 +724,12 @@ def ReadmeData(node, rel_dir, root_node, opts):
     return data
 
 
+def _Count(n):
+    # type: (int) -> str
+    """A line count for a listing, like 12,345"""
+    return '{:,}'.format(n)
+
+
 def WriteDirsHtml(node,
                   out_dir,
                   opts,
@@ -636,23 +743,33 @@ def WriteDirsHtml(node,
         attrs = node.files[name]
 
         # Big files are raw, e.g. match.re2c.h and syntax_asdl.py
-        url = name if attrs.get('raw') else '%s.html' % name
-        f = {'url': url, 'anchor': name}
-        files.append(f)
+        url = name if attrs['raw'] else '%s.html' % name
+        files.append({
+            'url': url,
+            'name': name,
+            'num_sig_lines': _Count(attrs['num_sig_lines']),
+        })
 
     dirs = []
     for name in sorted(node.dirs):
-        dirs.append({'name': name})
+        child = node.dirs[name]
+        dirs.append({
+            'name': name,
+            'num_sig_lines': _Count(child.num_sig_lines),
+        })
 
     css_names = ['base.css', 'src-tree.css']
     if ReadmeName(node) is not None:
         css_names.append('src-tree-md.css')
 
+    # For sorting the listings, like test/wild_report.py
+    js_names = ['ajax.js', 'table/table-sort.js', 'src-tree.js']
     data = _PageData(opts, '%s - Listing' % rel_path, rel_path,
-                     relative_url_prefix, css_names, False)
+                     relative_url_prefix, css_names, js_names, False)
     data.update({
         'dirs': dirs,
         'files': files,
+        'sloc': _Count(node.num_sig_lines),
         'readme': ReadmeData(node, rel_path, root_node, opts),
     })
 
@@ -752,21 +869,22 @@ def main(argv):
         n = SpecFiles(pairs, attrs_f)
         log('%s: %s -> %s', os.path.basename(sys.argv[0]), in_path, out_path)
 
+    elif action == 'print-files-header':
+        # Before the rows that write-file-pages prints
+        print('\t'.join(FILES_TSV_HEADER))
+
     elif action == 'write-file-pages':
 
         out_dir = argv[2]
         WriteFilePages(sys.stdin, out_dir, opts)
 
     elif action == 'dirs':
-        # stdin: a bunch of merged ATTRs file?
-
-        # We load them, and write a whole tree?
+        # stdin: files.tsv
         out_dir = argv[2]
-
-        # I think we make a big data structure here
 
         root_node = DirNode()
         MakeTree(sys.stdin, root_node)
+        SumLines(root_node)
 
         if 0:
             DebugPrint(root_node)

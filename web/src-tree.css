@@ -20,6 +20,8 @@
  *                                        Outline open, and can't collapse it
  *   scroll-padding-top   ~2019-2021      #L12 and #heading land under the
  *                                        sticky top bar
+ *   scrollbar-gutter     Dec 2024        dir pages shift sideways, when one
+ *                                        scrolls and the next doesn't
  *   user-select          2019            copying code copies line numbers
  *                                        (Firefox before 69)
 
@@ -38,7 +40,8 @@
  *                               .outline-side: {.define OUTLINE}
  *             table.outline-table   for code; Markdown has a list instead
  *
- * Dir pages have .listing and #readme (DIR_BODY_T) instead of .file-body.
+ * Dir pages have .dir-page instead of .file-body.  It has the views
+ * .dir-compact and .dir-details, then #readme (DIR_BODY_T).
  *
  * Markdown pages also have <span id="source"> first in the body, and the
  * view switch.
@@ -105,6 +108,12 @@ body {
 /* "Files" and "Dirs" are same size, just bold */
 h1 {
   font-size: 1.2em;
+}
+
+/* Leave room for a scrollbar on every page, so centered content like
+   .dir-page doesn't move between short and long pages */
+html {
+  scrollbar-gutter: stable;
 }
 
 a:link {
@@ -301,10 +310,113 @@ td {
   }
 }
 
+/*
+ * Dir pages: DIR_BODY_T
+ *
+ * .dir-page is a column of fixed width, centered, so the listings stay in the
+ * same place as you go from dir to dir.  The README in it is a bit narrower
+ * (.rendered in src-tree-md.css).
+ */
+.dir-page {
+  max-width: 64em;
+  margin: 0 auto;
+}
+
+/* The total in the top bar, apart from the breadcrumb */
+.top-bar .sloc {
+  margin-left: 1.5em;  /* plus the gap of .top-bar */
+  font-size: medium;
+  color: var(--text-dim);
+}
+
+/* Compact | Details, like Rendered | Source.  The current view is plain bold
+   text; the other is a link.  web/src-tree.js sets body.details. */
+.view-switch {
+  text-align: right;
+  font-size: medium;  /* like .top-bar #home-link */
+  color: var(--text-dim);
+  margin-bottom: 0.5em;
+}
+body:not(.details) .view-compact,
+body.details .view-details {
+  color: var(--text);
+  font-weight: bold;
+  cursor: default;
+}
+.dir-details,
+body.details .dir-compact {
+  display: none;
+}
+
+.count {
+  text-align: right;
+  /* Digits of the same width, so the columns line up */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compact: the entries flow down columns that are at least 14.5em wide, so
+   a wide .dir-page has 4, and narrower windows have fewer */
 .listing {
-  /* Long filenames like those in spec/ can wrap, but that seems OK */
-  column-width: 12em;
-  /* column-count: 3; */
+  column-width: 14.5em;
+  column-gap: 1.5em;
+}
+.entry {
+  display: flex;
+  gap: 0.6em;
+  break-inside: avoid;  /* a long name that wraps stays in one column */
+}
+.entry .count {
+  color: var(--text-dim);
+  flex: none;
+  /* The same width on every page, so the names don't move.  It fits
+     9,999,999 (a comma is narrower than a digit), and a bigger count only
+     pushes its own name over. */
+  min-width: 8ch;
+}
+.entry a {
+  min-width: 0;
+  overflow-wrap: anywhere;  /* long names like those in spec/ wrap */
+}
+
+/*
+ * Details: the Dirs and Files tables, side by side if they fit.
+ *
+ * We don't use web/table/table-sort.css, which styles every table on the
+ * page.  table-sort.js does 2 things that we style here: it marks the sorted
+ * <col> with .highlight, and adds a .sortArrow span to each heading.
+ *
+ * Every cell has the same padding on both sides, so the highlight has the
+ * same margin around a column's text, wherever it is.
+ */
+body.details .dir-details {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 3em;
+  align-items: flex-start;
+}
+#status {
+  flex-basis: 100%;  /* its own row */
+}
+.listing-table {
+  font-family: inherit;  /* sans-serif, not monospace like code tables */
+}
+.listing-table th, .listing-table td {
+  padding: 0.1em 0.6em;
+}
+.listing-table th {
+  font-weight: normal;
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;  /* click to sort */
+  /* The arrow is out of the flow, so a right-aligned heading lines up with
+     the numbers.  It goes in the right padding, which is wide enough. */
+  position: relative;
+}
+.listing-table .sortArrow {
+  position: absolute;
+}
+.listing-table col.highlight {
+  background-color: var(--bg-outline);
 }
 
 .num {

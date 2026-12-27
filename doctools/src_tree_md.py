@@ -16,7 +16,7 @@ import urlparse
 
 from _devbuild.gen.htm8_asdl import h8_id, attr_name
 from data_lang import htm8
-from vendor.typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from vendor.typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from doctools import cmark
 from doctools import pipe_table_compat
@@ -33,7 +33,7 @@ T = jsontemplate.Template
 
 
 def _Lookup(root_node, path):
-    # type: (DirNode, str) -> Tuple[Optional[DirNode], Optional[Dict[str, str]]]
+    # type: (DirNode, str) -> Tuple[Optional[DirNode], Optional[Dict[str, Any]]]
     """Find a path in the tree.
 
     Returns (dir node, None) for a dir, (None, attrs) for a file, or (None,
@@ -69,7 +69,7 @@ def _FixOneHref(href, rel_dir, root_node):
     dir_node, attrs = _Lookup(root_node, tree_path)
     if dir_node is not None:
         path = path.rstrip('/') + '/index.html'
-    elif attrs is not None and not attrs.get('raw'):
+    elif attrs is not None and not attrs['raw']:
         path += '.html'
     else:
         return None  # a raw file, or not in the tree

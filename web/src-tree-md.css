@@ -96,14 +96,8 @@
   display: none;
 }
 
-/* Rendered | Source, on the right in small text.
-   The current view is plain bold text; the other is a link. */
-.view-switch {
-  text-align: right;
-  font-size: medium;  /* like .top-bar #home-link */
-  color: var(--text-dim);
-  margin-bottom: 0.5em;
-}
+/* Rendered | Source.  .view-switch is in src-tree.css, and the current view
+   is plain bold text; the other is a link. */
 
 /*
  * "A ~ B" is the general sibling selector: every B that comes after A, with
