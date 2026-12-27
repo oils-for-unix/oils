@@ -607,7 +607,17 @@ bool Matcher<sh_mode_e>::Match(Lexer<sh_mode_e>* lexer, Token* tok) {
         ["]                    { TOK_MODE(Id::Str, sh_mode_e::DQ); }
         "$'"                   { TOK_MODE(Id::Str, sh_mode_e::DollarSQ); }
 
+        // A here string isn't a here doc.  Without this rule, <<< n would
+        // match as < then << n, a here doc that ends at a line "n".  Shells
+        // also take the longest operator: <<< before <<.
+        "<<<"                  { TOK(Id::Other); }
+
         // <<- is another syntax
+        //
+        // Note that arithmetic like $(( x << n )) is a false positive for here docs.
+        // To fix this, we would need to track all lexer modes.
+        // $(( 1 << 5 )) is OK, since a delimiter can't start with a digit.
+
         here_op    = "<<" [-]? [ \t]*;
         h_delim    = [_a-zA-Z][_a-zA-Z0-9]*;
 
@@ -903,5 +913,9 @@ bool Matcher<html_mode_e>::Match(Lexer<html_mode_e>* lexer, Token* tok) {
 // Shell Comments depend on operator chars
 //   echo one # comment
 //   echo $(( 16#ff ))'
+
+// Shell here docs vs. shifts.  We don't know when we're in arithmetic:
+//   cat << EOF
+//   echo $(( x << n ))
 
 #endif  // MICRO_SYNTAX_H

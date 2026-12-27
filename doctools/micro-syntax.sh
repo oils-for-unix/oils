@@ -84,6 +84,28 @@ build() {
 
 }
 
+cc-test() {
+  ### Build and run micro_syntax_test.cc with ASAN
+
+  mkdir -p $BASE_DIR
+
+  local cc=doctools/micro_syntax_test.cc
+  local h=$BASE_DIR/micro_syntax.h
+  local bin=$BASE_DIR/micro_syntax_test
+
+  my-re2c doctools/micro_syntax.re2c.h $h
+
+  # -I . for vendor/greatest.h, and the test includes doctools/micro_syntax.cc
+  set -o xtrace
+  g++ -std=c++11 -Wall -I $BASE_DIR -I . -O0 -fsanitize=address \
+    -o $bin $cc
+  set +o xtrace
+
+  log "  CXX $cc"
+
+  $bin
+}
+
 readonly -a PY_TESTS=(
     'abc' '""'
     '"dq \" backslash \\"' '"missing ' 
@@ -192,6 +214,10 @@ $3.99
 more
 _ACAWK 
 echo yo'
+
+  # Here string, not a here doc
+  'cat <<< n > out
+echo done'
 
   'echo multiple << EOF1 << EOF2 > out
 one
@@ -316,6 +342,7 @@ run-tests() {
   local bin=$BASE_DIR/micro_syntax
 
   build
+  cc-test
 
   run-cases shell "${SHELL_TESTS[@]}"
   run-cases cpp "${CPP_TESTS[@]}"

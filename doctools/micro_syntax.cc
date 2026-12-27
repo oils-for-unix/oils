@@ -650,49 +650,21 @@ void Optimize2(std::vector<Token>* tokens) {
   tokens->swap(optimized);
 }
 
-bool LineEqualsHereDelim(const char* line, std::string& here_delim) {
-  // Compare EOF vs. EOF\n or EOF\t\n or x\n
+// Does this line end the here doc?  Like "EOF\n"
+bool LineEqualsHereDelim(const char* line, const std::string& here_delim) {
+  // Skip leading tabs, which <<- strips.  Hack: we skip them for << too,
+  // since we don't remember which operator it was.
+  line += strspn(line, "\t");
 
-  // Hack: skip leading tab unconditionally, even though that's only alowed in
-  // <<- Really we should capture the operator and the delim?
-  if (*line == '\t') {
-    line++;
-  }
-
-  int n = strlen(line);
-  int h = here_delim.size();
-
-  // Log("Here delim=%s line=%s", here_delim.c_str(), line);
-
-  // Line should be at least one longer, EOF\n
-  if (n <= h) {
-    // Log("  [0] line too short");
+  // strncmp() stops at the end of a short line, since NUL != any delim byte
+  size_t h = here_delim.size();
+  if (strncmp(line, here_delim.c_str(), h) != 0) {
     return false;
   }
-
-  int i = 0;
-  for (; i < h; ++i) {
-    if (here_delim[i] != line[i]) {
-      // Log("  [1] byte %d not equal", i);
-      return false;
-    }
-  }
-
-  while (i < n) {
-    switch (line[i]) {
-    case ' ':
-    case '\t':
-    case '\r':
-    case '\n':
-      break;
-    default:
-      // Log("  [2] byte %d not whitespace", i);
-      return false;  // line can't have whitespace on the end
-    }
-    ++i;
-  }
-
-  return true;
+  // Allow trailing whitespace, and \r\n.  (Unlike shells, which don't allow
+  // trailing spaces.)
+  const char* rest = line + h;
+  return rest[strspn(rest, " \t\r\n")] == '\0';
 }
 
 void CppHook::TryPreprocess(char* line, std::vector<Token>* tokens) {
@@ -1030,6 +1002,8 @@ Flags:
 )");
 }
 
+// micro_syntax_test.cc includes this file, and has its own main()
+#ifndef MICRO_SYNTAX_TEST
 int main(int argc, char** argv) {
   Flags flag = {lang_e::PlainText};
 
@@ -1155,3 +1129,4 @@ int main(int argc, char** argv) {
 
   return status;
 }
+#endif  // MICRO_SYNTAX_TEST
