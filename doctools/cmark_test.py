@@ -220,6 +220,20 @@ class RenderTest(unittest.TestCase):
         self.assertEqual('Two', ''.join(html))
         self.assertEqual('Two', ''.join(text))
 
+    def testExtractorAttrs(self):
+        # type: () -> None
+        """Tags in headings are kept as written, and as str, not unicode."""
+        parser = cmark.TocExtractor()
+        parser.feed(
+            '<h2>Badge <img src="b.svg?x=1&amp;y=2" alt="&lt;b&gt;" /></h2>\n')
+
+        _, _, _, html, _ = parser.headings[0]
+        h = ''.join(html)
+        self.assertEqual(str, type(h))
+        # HTMLParser also calls handle_endtag() for <img />, hence </img>
+        self.assertEqual(
+            'Badge <img src="b.svg?x=1&amp;y=2" alt="&lt;b&gt;" /></img>', h)
+
     def testExtractorDense(self):
         # type: () -> None
         parser = cmark.TocExtractor()

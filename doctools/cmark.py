@@ -113,7 +113,10 @@ class TocExtractor(HTMLParser):
 
         # Can't have nested <a> tags
         if self.capturing and tag != 'a':
-            self._AppendHtml('<%s%s>' % (tag, html_lib.AttrsToString(attrs)))
+            # The tag as written, like <img src="b.svg?x=1&amp;y=2">.  Rebuilding
+            # it from attrs would unescape the values, and Python 2 gives unicode
+            # for values with entities.
+            self._AppendHtml(self.get_starttag_text())
 
         if tag in self.h_tags:
             log('%s> %s %s', self.indent * '  ', tag, attrs)
