@@ -337,6 +337,7 @@ td {
 }
 .entry {
   display: flex;
+  align-items: baseline;  /* for the smaller raw link */
   gap: 0.6em;
   break-inside: avoid;  /* a long name that wraps stays in one column */
 }
@@ -351,9 +352,14 @@ td {
      pushes its own name over. */
   min-width: 8ch;
 }
-.entry a {
+.entry a, .entry .name {
   min-width: 0;
   overflow-wrap: anywhere;  /* long names like those in spec/ wrap */
+}
+/* After the name of a raw file, which has no page */
+.entry .raw-link {
+  flex: none;
+  font-size: medium;
 }
 
 .num {

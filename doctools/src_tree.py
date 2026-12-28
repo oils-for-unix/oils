@@ -15,7 +15,7 @@ import os
 import shutil
 import sys
 
-from vendor.typing import Any, Dict, IO, List, Optional, Tuple
+from vendor.typing import Any, Dict, IO, Iterator, List, Optional, Tuple
 
 from doctools.util import log
 from doctools import src_outline
@@ -217,11 +217,6 @@ PAGE_T = T("""\
 """,
            default_formatter='html')
 
-# For Markdown, _WriteFilePage() leaves these slots for WriteDirsHtml() to fill
-# in, because rendering links needs the whole tree.
-OUTLINE_SLOT = '<!-- src-tree: outline -->'
-RENDERED_SLOT = '<!-- src-tree: rendered -->'
-
 # A file is code, with an Outline sidebar if it has functions.  Markdown is
 # rendered by default; #source, or a line like #L12, shows the source.
 #
@@ -250,7 +245,7 @@ FILE_BODY_T = T("""\
       <a class="view-source" href="#source">Source</a>
     </div>
     <div id="rendered-view" class="rendered">
-      {rendered_slot|raw}
+      {rendered|raw}
     </div>
     <div id="source-view">
       {.template CODE}
@@ -278,7 +273,7 @@ FILE_BODY_T = T("""\
 
 {.define OUTLINE}
 {.section is_markdown}
-{outline_slot|raw}
+{md_outline|raw}
 {.or}
 <table class="outline-table">
   {.repeated section code_outline}
@@ -329,7 +324,13 @@ DIR_BODY_T = T("""\
   {.repeated section @}
   <div class="entry">
     <span class="count">{num_sig_lines}</span>
-    <a href="{url|html-attr-value}">{name}</a>
+    {# A raw file has no page, so its name isn't a link}
+    {.section raw}
+    <span class="name">{name}</span>
+    <a class="raw-link" href="{name|html-attr-value}">raw</a>
+    {.or}
+    <a href="{name|html-attr-value}.html">{name}</a>
+    {.end}
   </div>
   {.end}
 </div>
@@ -353,7 +354,7 @@ DIR_BODY_T = T("""\
 FILE_GROUP = {'BODY': FILE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 DIR_GROUP = {'BODY': DIR_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 
-# For FillFilePages().  The label is HTML, e.g. a Markdown heading with &amp;
+# For _WriteFilePage().  The label is HTML, e.g. a Markdown heading with &amp;
 OUTLINE_T = T("""\
 {.repeated section items}
 <a class="ind{indent}" href="#{frag_id|html-attr-value}">{label|raw}</a>
@@ -431,15 +432,24 @@ def _PageData(opts, title, rel_path, relative_url_prefix, css_names, is_file):
     }
 
 
-def _WriteFilePage(rel_path, html_frag, summary, opts, out_f):
-    # type: (str, str, Dict[str, Any], Any, IO[str]) -> None
+def _WriteFilePage(rel_path, html_frag, summary, root_node, opts, out_f):
+    # type: (str, str, Dict[str, Any], DirNode, Any, IO[str]) -> None
     relative_url_prefix = '../' * rel_path.count('/')  # How deep are we?
     is_markdown = rel_path.endswith('.md')
 
     css_names = ['src-tree.css']
     code_outline = []  # type: List[Tuple[int, str, int]]
+    rendered = ''
+    md_outline = ''
     if is_markdown:
         css_names.append('src-tree-md.css')
+        # Links in the doc need the whole tree, e.g. to know if a file is raw
+        rendered, outline = src_tree_md.Render(
+            rel_path,
+            root_node,
+            convert_pipe_tables=opts.convert_pipe_tables,
+            insert_toc=False)
+        md_outline = _OutlineHtml(outline)
     else:
         with open(rel_path) as f:
             code_outline = src_outline.SourceCodeOutline(
@@ -454,20 +464,24 @@ def _WriteFilePage(rel_path, html_frag, summary, opts, out_f):
         'rows': html_frag,
         'num_lines': summary['num_lines'],
         'num_sig_lines': summary['num_sig_lines'],
-        'outline_slot': OUTLINE_SLOT,
-        'rendered_slot': RENDERED_SLOT,
+        'rendered': rendered,
+        'md_outline': md_outline,
     })
     out_f.write(PAGE_T.expand(data, group=FILE_GROUP))
 
 
-def WriteFilePages(in_f, out_dir, opts, files_f=sys.stdout):
-    # type: (IO[str], str, Any, IO[str]) -> None
-    """Write a page for each file, and a row of FILES_TSV_HEADER for each."""
+def WriteFilePages(in_f, out_dir, root_node, opts, counts_f=sys.stdout):
+    # type: (IO[str], str, DirNode, Any, IO[str]) -> None
+    """Write a page for each file, and a row of COUNTS_TSV_HEADER for each.
+
+    root_node is from plan.tsv: MakePlanTree()
+    """
     i = 0
     for rel_path, html_frag, summary in ReadFragments(in_f):
-        html_size = len(html_frag)
-        raw = html_size > 300000
-        if raw:
+        attrs = FileAttrs(root_node, rel_path)
+        if attrs is None:
+            raise RuntimeError('%r has no row in plan.tsv' % rel_path)
+        if attrs['raw']:
             out_path = os.path.join(out_dir, rel_path)
             try:
                 os.makedirs(os.path.dirname(out_path))
@@ -477,7 +491,6 @@ def WriteFilePages(in_f, out_dir, opts, files_f=sys.stdout):
             shutil.copyfile(rel_path, out_path)
 
             file_size = os.path.getsize(rel_path)
-            log('Big HTML fragment of %.1f KB', float(html_size) / 1000)
             log('Copied %s -> %s, %.1f KB', rel_path, out_path,
                 float(file_size) / 1000)
         else:
@@ -489,17 +502,17 @@ def WriteFilePages(in_f, out_dir, opts, files_f=sys.stdout):
                 pass
 
             with open(html_out, 'w') as out_f:
-                _WriteFilePage(rel_path, html_frag, summary, opts, out_f)
+                _WriteFilePage(rel_path, html_frag, summary, root_node, opts,
+                               out_f)
             i += 1
 
-        # MakeTree() reads this, so WriteDirsHtml() can link to raw files and
-        # show line counts
+        # AddCounts() reads this, so WriteDirPages() can show line counts
         row = [
             rel_path,
             str(summary['num_lines']),
-            str(summary['num_sig_lines']), '1' if raw else '0'
+            str(summary['num_sig_lines']),
         ]
-        print('\t'.join(row), file=files_f)
+        print('\t'.join(row), file=counts_f)
 
     log('Wrote %d file pages', i)
 
@@ -512,7 +525,7 @@ class DirNode:
 
     def __init__(self):
         # type: () -> None
-        self.files = {}  # filename -> attrs dict, from MakeTree()
+        self.files = {}  # filename -> attrs dict, from MakePlanTree()
         self.dirs = {}  # subdir name -> DirNode object
 
         # Totals for the whole subtree, from SumLines()
@@ -553,40 +566,93 @@ def UpdateNodes(node, path_parts, attrs):
         node.files[first] = attrs
 
 
-# The columns of files.tsv, written by WriteFilePages() and read by MakeTree()
-FILES_TSV_HEADER = ['path', 'num_lines', 'num_sig_lines', 'raw']
+def FileAttrs(root_node, rel_path):
+    # type: (DirNode, str) -> Optional[Dict[str, Any]]
+    """The attrs of a file in the tree, or None if it's not there."""
+    parts = rel_path.split('/')
+    node = root_node
+    for name in parts[:-1]:
+        node = node.dirs.get(name)
+        if node is None:
+            return None
+    return node.files.get(parts[-1])
 
 
-def MakeTree(in_f, root_node):
-    # type: (IO[str], DirNode) -> None
-    """Read files.tsv into a tree of DirNode.
+# Source files bigger than this are copied, not highlighted, so the HTML
+# isn't huge.  We decide before highlighting, so every page can be written
+# with the whole tree: a Markdown page links to a raw file differently.
+MAX_RENDER_BYTES = 200 * 1000
 
-    Each file's attrs are like {'num_lines': 345, 'num_sig_lines': 200, 'raw':
-    False}.  Dirs that have no files aren't in the tree.
-    """
-    header = in_f.readline().rstrip('\n').split('\t')
-    if header != FILES_TSV_HEADER:
-        raise RuntimeError('Expected header %s, got %s' %
-                           (FILES_TSV_HEADER, header))
+# plan.tsv: what we do with each file, decided before highlighting, from its
+# metadata.  Written by WritePlanTsv() and read by MakePlanTree().
+PLAN_TSV_HEADER = ['path', 'raw']
+
+# counts.tsv: what micro_syntax measured in each file.  Written by
+# WriteFilePages() and read by AddCounts().
+COUNTS_TSV_HEADER = ['path', 'num_lines', 'num_sig_lines']
+
+
+def WritePlanTsv(in_f, out_f):
+    # type: (IO[str], IO[str]) -> None
+    """Read a manifest of paths, and write plan.tsv: is each file raw?"""
+    print('\t'.join(PLAN_TSV_HEADER), file=out_f)
+    for line in in_f:
+        path = line.rstrip('\n')
+        raw = os.path.getsize(path) > MAX_RENDER_BYTES
+        print('\t'.join([path, '1' if raw else '0']), file=out_f)
+
+
+def _ReadTsv(in_f, header):
+    # type: (IO[str], List[str]) -> Iterator[List[str]]
+    """Check the header of a TSV file, and yield its rows."""
+    actual = in_f.readline().rstrip('\n').split('\t')
+    if actual != header:
+        raise RuntimeError('Expected header %s, got %s' % (header, actual))
 
     for line in in_f:
         row = line.rstrip('\n').split('\t')
-        if len(row) != len(FILES_TSV_HEADER):
-            raise RuntimeError('Expected %d columns: %r' %
-                               (len(FILES_TSV_HEADER), line))
-        path, num_lines, num_sig_lines, raw = row
+        if len(row) != len(header):
+            raise RuntimeError('Expected %d columns: %r' % (len(header), line))
+        yield row
 
-        attrs = {
-            'num_lines': int(num_lines),
-            'num_sig_lines': int(num_sig_lines),
-            'raw': raw == '1',
-        }
-        UpdateNodes(root_node, path.split('/'), attrs)
+
+def MakePlanTree(in_f, root_node):
+    # type: (IO[str], DirNode) -> int
+    """Read plan.tsv into a tree of DirNode, and return the number of files.
+
+    Each file's attrs are like {'raw': False}.  Dirs that have no files aren't
+    in the tree.
+    """
+    n = 0
+    for path, raw in _ReadTsv(in_f, PLAN_TSV_HEADER):
+        UpdateNodes(root_node, path.split('/'), {'raw': raw == '1'})
+        n += 1
+    return n
+
+
+def AddCounts(in_f, root_node):
+    # type: (IO[str], DirNode) -> int
+    """Add counts.tsv to the attrs of the files in the tree, after MakePlanTree().
+
+    Returns the number of rows.  Each file's attrs then look like {'raw': False,
+    'num_lines': 345, 'num_sig_lines': 200}.
+    """
+    n = 0
+    for path, num_lines, num_sig_lines in _ReadTsv(in_f, COUNTS_TSV_HEADER):
+        attrs = FileAttrs(root_node, path)
+        if attrs is None:
+            raise RuntimeError('%r has no row in plan.tsv' % path)
+        if 'num_lines' in attrs:
+            raise RuntimeError('%r has 2 rows in counts.tsv' % path)
+        attrs['num_lines'] = int(num_lines)
+        attrs['num_sig_lines'] = int(num_sig_lines)
+        n += 1
+    return n
 
 
 def SumLines(node):
     # type: (DirNode) -> None
-    """Set the line totals of each dir in the tree, after MakeTree()."""
+    """Set the line totals of each dir in the tree, after AddCounts()."""
     for attrs in node.files.itervalues():
         node.num_lines += attrs['num_lines']
         node.num_sig_lines += attrs['num_sig_lines']
@@ -595,29 +661,6 @@ def SumLines(node):
         SumLines(child)
         node.num_lines += child.num_lines
         node.num_sig_lines += child.num_sig_lines
-
-
-def FillFilePages(node, out_dir, rel_dir, root_node, opts):
-    # type: (DirNode, str, str, DirNode, Any) -> None
-    """Fill in the slots that _WriteFilePage() left in a dir's Markdown pages."""
-    for name, attrs in node.files.iteritems():
-        if not name.endswith('.md') or attrs['raw']:
-            continue  # no slots, or copied and not a page
-
-        page = os.path.join(out_dir, name + '.html')
-        with open(page) as f:
-            s = f.read()
-
-        rendered, outline = src_tree_md.Render(
-            os.path.join(rel_dir, name),
-            root_node,
-            convert_pipe_tables=opts.convert_pipe_tables,
-            insert_toc=False)
-        s = s.replace(OUTLINE_SLOT, _OutlineHtml(outline))
-        s = s.replace(RENDERED_SLOT, rendered)
-
-        with open(page, 'w') as f:
-            f.write(s)
 
 
 def ReadmeName(node):
@@ -664,7 +707,7 @@ def _Count(n):
     return '{:,}'.format(n)
 
 
-def WriteDirsHtml(node,
+def WriteDirPages(node,
                   out_dir,
                   opts,
                   root_node,
@@ -676,11 +719,10 @@ def WriteDirsHtml(node,
     for name in sorted(node.files):
         attrs = node.files[name]
 
-        # Big files are raw, e.g. match.re2c.h and syntax_asdl.py
-        url = name if attrs['raw'] else '%s.html' % name
         files.append({
-            'url': url,
             'name': name,
+            # Big files are raw, e.g. match.re2c.h and syntax_asdl.py
+            'raw': attrs['raw'],
             'num_sig_lines': _Count(attrs['num_sig_lines']),
         })
 
@@ -709,14 +751,12 @@ def WriteDirsHtml(node,
     with open(path, 'w') as f:
         f.write(PAGE_T.expand(data, group=DIR_GROUP))
 
-    FillFilePages(node, out_dir, rel_path, root_node, opts)
-
     # Recursive
     for name, child in node.dirs.iteritems():
         child_out = os.path.join(out_dir, name)
         child_rel = os.path.join(rel_path, name)
         child_prefix = relative_url_prefix + '../'
-        WriteDirsHtml(child,
+        WriteDirPages(child,
                       child_out,
                       opts,
                       root_node,
@@ -801,27 +841,46 @@ def main(argv):
         n = SpecFiles(pairs, attrs_f)
         log('%s: %s -> %s', os.path.basename(sys.argv[0]), in_path, out_path)
 
-    elif action == 'print-files-header':
+    elif action == 'plan':
+        # stdin: manifest.txt, stdout: plan.tsv
+        WritePlanTsv(sys.stdin, sys.stdout)
+
+    elif action == 'print-counts-header':
         # Before the rows that write-file-pages prints
-        print('\t'.join(FILES_TSV_HEADER))
+        print('\t'.join(COUNTS_TSV_HEADER))
 
     elif action == 'write-file-pages':
 
-        out_dir = argv[2]
-        WriteFilePages(sys.stdin, out_dir, opts)
-
-    elif action == 'dirs':
-        # stdin: files.tsv
-        out_dir = argv[2]
+        # stdin: micro_syntax fragments, stdout: rows of counts.tsv
+        plan_tsv = argv[2]
+        out_dir = argv[3]
 
         root_node = DirNode()
-        MakeTree(sys.stdin, root_node)
+        with open(plan_tsv) as f:
+            MakePlanTree(f, root_node)
+
+        WriteFilePages(sys.stdin, out_dir, root_node, opts)
+
+    elif action == 'write-dir-pages':
+        plan_tsv = argv[2]
+        counts_tsv = argv[3]
+        out_dir = argv[4]
+
+        root_node = DirNode()
+        with open(plan_tsv) as f:
+            num_files = MakePlanTree(f, root_node)
+        with open(counts_tsv) as f:
+            num_counted = AddCounts(f, root_node)
+        # micro_syntax counts every file, even raw ones
+        if num_counted != num_files:
+            raise RuntimeError('plan.tsv has %d files, but counts.tsv has %d' %
+                               (num_files, num_counted))
         SumLines(root_node)
 
         if 0:
             DebugPrint(root_node)
 
-        WriteDirsHtml(root_node, out_dir, opts, root_node)
+        WriteDirPages(root_node, out_dir, opts, root_node)
 
     else:
         raise RuntimeError('Invalid action %r' % action)

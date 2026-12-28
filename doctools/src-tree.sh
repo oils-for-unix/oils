@@ -148,16 +148,20 @@ all-html-to-files() {
   shift 2
   # Remaining args are flags for src_tree.py, like --root-name
   #
-  # stdout: files.tsv, with a row for each file
+  # Writes $base_dir/plan.tsv.  stdout: counts.tsv, with a row for each file
 
-  src-tree-py print-files-header
+  # Which files are raw, so every page can be written with the whole tree
+  local plan_tsv=$base_dir/plan.tsv
+  src-tree-py plan < $base_dir/manifest.txt > $plan_tsv
+
+  src-tree-py print-counts-header
 
   for lang in cpp py shell asdl R js css md yaml txt other; do
     log "=== $lang ===" 
 
     cat $base_dir/$lang.txt \
       | xargs -d $'\n' --no-run-if-empty -- $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
-      | src-tree-py write-file-pages $out_dir "$@"
+      | src-tree-py write-file-pages $plan_tsv $out_dir "$@"
     log ''
   done
 }
@@ -195,12 +199,12 @@ highlight-oils() {
   # Figure file types
   classify < $BASE_DIR/manifest.txt
 
-  local files_tsv=$BASE_DIR/files.tsv
+  local counts_tsv=$BASE_DIR/counts.tsv
 
-  time all-html-to-files $www_dir $BASE_DIR > $files_tsv
+  time all-html-to-files $www_dir $BASE_DIR > $counts_tsv
 
   # Now write index.html dir listings
-  time src-tree-py dirs $www_dir < $files_tsv
+  time src-tree-py write-dir-pages $BASE_DIR/plan.tsv $counts_tsv $www_dir
 }
 
 soil-run() {
@@ -313,8 +317,9 @@ highlight-other-tree() {
 
   # micro_syntax and src_tree.py read paths relative to the repo
   pushd "$repo_dir" > /dev/null
-  all-html-to-files "$out_dir" $work_dir "${flags[@]}" > $work_dir/files.tsv
-  src-tree-py dirs "$out_dir" "${flags[@]}" < $work_dir/files.tsv
+  all-html-to-files "$out_dir" $work_dir "${flags[@]}" > $work_dir/counts.tsv
+  src-tree-py write-dir-pages $work_dir/plan.tsv $work_dir/counts.tsv \
+    "$out_dir" "${flags[@]}"
   popd > /dev/null
 
   echo "Wrote $out_dir"

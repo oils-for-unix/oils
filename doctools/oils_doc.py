@@ -69,7 +69,6 @@ _ABBREVIATIONS = {
         '//oilshell.org/release/latest/doc/oil-help.html?topic=%(value)s#%(value)s'
     ),
 
-
     # New style: one for every chapter?
     # Problem: can't use relative links here, because some are from doc/ref, and
     # some are from doc
@@ -119,7 +118,8 @@ _ABBREVIATIONS = {
 
     # new
     'oils-blog-code-src':
-    _Abbrev('https://github.com/oils-for-unix/blog-code/blob/master/%(value)s'),
+    _Abbrev(
+        'https://github.com/oils-for-unix/blog-code/blob/master/%(value)s'),
     'oils-issue':
     _Abbrev('https://github.com/oils-for-unix/oils/issues/%(value)s'),
     'oils-wiki':
