@@ -31,9 +31,9 @@ class SrcTreeTest(unittest.TestCase):
                 'num_sig_lines': 4000,
                 'raw': True
             }, root.dirs['a'].dirs['b'].files['big.py'])
-        self.assertEqual(False,
-                         root.dirs['a'].dirs['b'].files['name with spaces.sh']
-                         ['raw'])
+        self.assertEqual(
+            False,
+            root.dirs['a'].dirs['b'].files['name with spaces.sh']['raw'])
 
         b = root.dirs['a'].dirs['b']
         self.assertEqual((5003, 4002), (b.num_lines, b.num_sig_lines))

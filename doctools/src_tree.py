@@ -472,8 +472,8 @@ def _TopBarLinks(opts, relative_url_prefix, rel_path=None):
     return links
 
 
-def _PageData(opts, title, rel_path, relative_url_prefix, css_names,
-              js_names, is_file):
+def _PageData(opts, title, rel_path, relative_url_prefix, css_names, js_names,
+              is_file):
     # type: (Any, str, str, str, List[str], List[str], bool) -> Dict[str, Any]
     """Data for PAGE_T, which file and dir pages share.
 
@@ -481,7 +481,8 @@ def _PageData(opts, title, rel_path, relative_url_prefix, css_names,
     """
     web_dir = relative_url_prefix + opts.web_prefix
     return {
-        'title': title,
+        'title':
+        title,
         'css_urls': ['%s/%s' % (web_dir, name) for name in css_names],
         'js_urls': ['%s/%s' % (web_dir, name) for name in js_names],
         # A file's last part isn't a link
@@ -562,8 +563,7 @@ def WriteFilePages(in_f, out_dir, opts, files_f=sys.stdout):
         row = [
             rel_path,
             str(summary['num_lines']),
-            str(summary['num_sig_lines']),
-            '1' if raw else '0'
+            str(summary['num_sig_lines']), '1' if raw else '0'
         ]
         print('\t'.join(row), file=files_f)
 

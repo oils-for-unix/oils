@@ -32,11 +32,9 @@ install-yapf() {
 
   . $venv/bin/activate
 
-  # 0.40.1 is the 2023-06-20 release
-  #
   # Pin the version so formatting is stable!
-
-  python3 -m pip install 'yapf == 0.40.1'
+  # 0.43.0 is the latest as of 2026-12
+  python3 -m pip install 'yapf == 0.43.0'
 
   yapf-version
 }
