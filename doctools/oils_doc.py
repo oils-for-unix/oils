@@ -25,7 +25,7 @@ import sys
 from typing import Iterator, Any, List, Optional, IO
 
 from data_lang import htm8
-from doctools.util import log
+#from doctools.util import log
 from doctools import html_old
 
 try:
@@ -533,8 +533,7 @@ def HighlightCode(s, default_highlighter, debug_out=None):
 
                         else:  # language-*: Use Pygments
                             if pygments is None:
-                                log("Warning: Couldn't import pygments, so skipping syntax highlighting"
-                                    )
+                                #log("Warning: Couldn't import pygments, so skipping syntax highlighting")
                                 continue
 
                             # We REMOVE the original <pre><code> because

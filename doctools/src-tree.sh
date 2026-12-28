@@ -18,7 +18,7 @@ source build/dev-shell.sh  # python2
 export PYTHONPATH=.
 
 src-tree-py() {
-  # Absolute paths, since highlight-other-repo runs this in another repo
+  # Absolute paths, since highlight-other-tree runs this in another repo
   PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/doctools/src_tree.py "$@"
 }
 
@@ -147,12 +147,16 @@ all-html-to-files() {
   local base_dir=$2
   shift 2
   # Remaining args are flags for src_tree.py, like --root-name
+  #
+  # stdout: files.tsv, with a row for each file
+
+  src-tree-py print-files-header
 
   for lang in cpp py shell asdl R js css md yaml txt other; do
     log "=== $lang ===" 
 
     cat $base_dir/$lang.txt \
-      | xargs --no-run-if-empty -- $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
+      | xargs -d $'\n' --no-run-if-empty -- $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
       | src-tree-py write-file-pages $out_dir "$@"
     log ''
   done
@@ -191,12 +195,12 @@ highlight-oils() {
   # Figure file types
   classify < $BASE_DIR/manifest.txt
 
-  local attrs=$BASE_DIR/attrs.txt
+  local files_tsv=$BASE_DIR/files.tsv
 
-  time all-html-to-files $www_dir $BASE_DIR > $attrs
+  time all-html-to-files $www_dir $BASE_DIR > $files_tsv
 
   # Now write index.html dir listings
-  time src-tree-py dirs $www_dir < $attrs
+  time src-tree-py dirs $www_dir < $files_tsv
 }
 
 soil-run() {
@@ -205,32 +209,79 @@ soil-run() {
   highlight-oils
 }
 
+copy-web-files() {
+  ### Copy the CSS and JS that the tree's pages use, in the layout of web/
+
+  local web_dir=$1
+
+  mkdir -p "$web_dir/table"
+  cp -v \
+    web/base.css web/src-tree.css web/src-tree-md.css \
+    "$web_dir"
+
+  return
+  # TODO: can copy these later if we do the dynamic version
+
+  # web/ajax.js \
+  # web/src-tree.js \
+  cp -v web/table/table-sort.js "$web_dir/table"
+}
+
 publish-oils() {
   ### Copy the tree from highlight-oils to a dir, in the same layout as a release
   #
   # Example:
   #   doctools/src-tree.sh highlight-oils
-  #   doctools/src-tree.sh publish-oils             # to ~/www/oils-new
+  #   doctools/src-tree.sh publish-oils  # to ~/www/private/oils
   #
   # Pages link to CSS in ../../web, relative to the root of the tree, so the
   # tree goes in pub/src-tree.wwz, and the CSS in web/
 
-  local dest=${1:-$HOME/www/oils-new}
+  local dest_dir_name=${1:-oils}
+  local dest_dir=$HOME/www/private/$dest_dir_name
 
-  local tree=$dest/pub/src-tree.wwz
-  mkdir -p $tree $dest/web
+  local tree=$dest_dir/pub/src-tree.wwz
+  mkdir -p $tree
 
   cp -r _tmp/src-tree-www/. $tree/
-  cp -v web/base.css web/src-tree.css web/src-tree-md.css $dest/web/
+  copy-web-files $dest_dir/web
 
-  echo "Wrote $dest"
+  echo "Wrote $dest_dir"
 }
 
-highlight-other-repo() {
+# doesn't have to be a git repo
+tree-manifest() {
+  local dir=$1
+
+  local -a query=(
+       -name '.git' -a -prune
+
+    # no encrypted files
+    -o -name '*.age' -a -prune
+
+    # don't count oils.DEPS
+    -o -name '*.DEPS' -a -prune
+
+    # big Oils dirs.  We DO want dirs like _devbuild and _gen, since we can
+    # look at the source.
+    -o -name '_build' -a -prune
+    -o -name '_cache' -a -prune
+    -o -name '_release' -a -prune
+    -o -name '_tmp' -a -prune
+    -o -name 'Python-2.7.*' -a -prune
+
+    # print relative path
+    -o -type f -a -printf '%P\n'
+  )
+  find $dir "${query[@]}" | 
+    grep -v 'demo/sparse-array.sh'  # $(( 1 << i )) is not a here doc
+}
+
+highlight-other-tree() {
   ### Write an HTML tree for any git repo, as a plain dir with its own CSS
   #
   # Example:
-  #   doctools/src-tree.sh highlight-other-repo ~/scratch/shxa-admin ~/www/shxa-src-tree
+  #   doctools/src-tree.sh highlight-other-tree ~/scratch/shxa-admin ~/www/private/shxa-admin
 
   local repo_dir=$1
   local out_dir=$2
@@ -239,15 +290,16 @@ highlight-other-repo() {
   doctools/micro-syntax.sh build opt
   echo
 
-  mkdir -p "$out_dir/_web"
+  mkdir -p "$out_dir"
   out_dir=$(cd "$out_dir" && pwd)  # absolute, since we cd to the repo
-  cp -v web/base.css web/src-tree.css web/src-tree-md.css "$out_dir/_web"
 
-  local work_dir=$REPO_ROOT/_tmp/src-tree-repo/$(basename "$repo_dir")
+  copy-web-files "$out_dir/_web"
+
+  local work_dir=$REPO_ROOT/_tmp/src-tree-other/$(basename "$repo_dir")
   mkdir -p "$work_dir"
 
   # *.age files are encrypted secrets; don't publish them
-  git -C "$repo_dir" ls-files | egrep -v '\.age$' > $work_dir/manifest.txt
+  tree-manifest $repo_dir > $work_dir/manifest.txt
   wc -l $work_dir/manifest.txt
   echo
 
@@ -261,11 +313,18 @@ highlight-other-repo() {
 
   # micro_syntax and src_tree.py read paths relative to the repo
   pushd "$repo_dir" > /dev/null
-  all-html-to-files "$out_dir" $work_dir "${flags[@]}" > $work_dir/attrs.txt
-  src-tree-py dirs "$out_dir" "${flags[@]}" < $work_dir/attrs.txt
+  all-html-to-files "$out_dir" $work_dir "${flags[@]}" > $work_dir/files.tsv
+  src-tree-py dirs "$out_dir" "${flags[@]}" < $work_dir/files.tsv
   popd > /dev/null
 
   echo "Wrote $out_dir"
+}
+
+highlight-pigloo() {
+  time for root in shxa-admin oils-for-unix pigloo-deps; do
+    time highlight-other-tree ~/scratch/$root ~/www/private/$root
+    echo ======
+  done
 }
 
 cat-benchmark() {
