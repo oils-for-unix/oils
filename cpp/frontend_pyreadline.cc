@@ -4,6 +4,7 @@
 #include <errno.h>       // errno, EINTR
 #include <signal.h>      // SIGINT
 #include <stdio.h>       // required for readline/readline.h (man readline)
+#include <sys/ioctl.h>   // ioctl(), TIOCGWINSZ
 #include <sys/select.h>  // select(), FD_ISSET, FD_SET, FD_ZERO
 
 #include "_build/detected-cpp-config.h"
@@ -103,12 +104,34 @@ static void readline_cb(char* line) {
 #endif
 }
 
+#if HAVE_READLINE
+static struct winsize gLastWinsize;
+
+static bool GetWinsize(struct winsize* ws) {
+  FILE* in = rl_instream ? rl_instream : stdin;
+  return ioctl(fileno(in), TIOCGWINSZ, ws) == 0;
+}
+
+static void ResizeIfChanged() {
+  struct winsize ws;
+  if (!GetWinsize(&ws)) {
+    return;
+  }
+  if (ws.ws_col != gLastWinsize.ws_col || ws.ws_row != gLastWinsize.ws_row) {
+    gLastWinsize = ws;
+    rl_resize_terminal();
+  }
+}
+#endif
+
 // See the following for some loose documentation on the approach here:
 // https://tiswww.case.edu/php/chet/readline/readline.html#Alternate-Interface-Example
 BigStr* readline(BigStr* prompt) {
 #if HAVE_READLINE
   fd_set fds;
   FD_ZERO(&fds);
+  GetWinsize(&gLastWinsize);
+  rl_reset_screen_size();
   rl_callback_handler_install(prompt->data(), readline_cb);
 
   gReadline->latest_line_ = nullptr;
@@ -128,6 +151,7 @@ BigStr* readline(BigStr* prompt) {
       }
 
       // To be consistent with CPython, retry on all other errors and signals.
+      ResizeIfChanged();
       continue;
     }
 
