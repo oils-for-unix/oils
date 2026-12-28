@@ -2,6 +2,9 @@
 from __future__ import print_function
 
 import cStringIO
+import os
+import shutil
+import tempfile
 import unittest
 
 from doctools import src_tree  # module under test
@@ -50,6 +53,30 @@ class SrcTreeTest(unittest.TestCase):
         self.assertRaises(
             RuntimeError, src_tree.MakeTree,
             _Tsv([src_tree.FILES_TSV_HEADER, ['a/x.py', '3', '2']]), root)
+
+
+    def testTreeTsv(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            small = os.path.join(tmp, 'small.py')
+            big = os.path.join(tmp, 'big.py')
+            with open(small, 'w') as f:
+                f.write('x = 1\n')
+            with open(big, 'w') as f:
+                f.write('#' * (src_tree.MAX_RENDER_BYTES + 1))
+
+            out_f = cStringIO.StringIO()
+            src_tree.WriteTreeTsv(cStringIO.StringIO(small + '\n' + big + '\n'),
+                                  out_f)
+        finally:
+            shutil.rmtree(tmp)
+
+        root = src_tree.DirNode()
+        src_tree.MakeRawTree(cStringIO.StringIO(out_f.getvalue()), root)
+
+        self.assertEqual({'raw': False}, src_tree.FileAttrs(root, small))
+        self.assertEqual({'raw': True}, src_tree.FileAttrs(root, big))
+        self.assertEqual(None, src_tree.FileAttrs(root, 'no/such/file'))
 
 
 if __name__ == '__main__':

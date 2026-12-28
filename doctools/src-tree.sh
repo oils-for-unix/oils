@@ -150,6 +150,10 @@ all-html-to-files() {
   #
   # stdout: files.tsv, with a row for each file
 
+  # Which files are raw, so every page can be written with the whole tree
+  local tree_tsv=$base_dir/tree.tsv
+  src-tree-py tree < $base_dir/manifest.txt > $tree_tsv
+
   src-tree-py print-files-header
 
   for lang in cpp py shell asdl R js css md yaml txt other; do
@@ -157,7 +161,7 @@ all-html-to-files() {
 
     cat $base_dir/$lang.txt \
       | xargs -d $'\n' --no-run-if-empty -- $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
-      | src-tree-py write-file-pages $out_dir "$@"
+      | src-tree-py write-file-pages $out_dir $tree_tsv "$@"
     log ''
   done
 }
