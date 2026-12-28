@@ -84,7 +84,7 @@ classify() {
         ;;
 
       # TODO: Fix BUG in micro-syntax: $(( 1 << i )) is confused for here doc!
-      demo/sparse-array.sh)
+      *demo/sparse-array.sh)
         echo "$path" >& $txt
         ;;
 
@@ -159,8 +159,9 @@ all-html-to-files() {
   for lang in cpp py shell asdl R js css md yaml txt other; do
     log "=== $lang ===" 
 
-    cat $base_dir/$lang.txt \
-      | xargs -d $'\n' --no-run-if-empty -- $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
+    time cat $base_dir/$lang.txt \
+      | xargs -d $'\n' --no-run-if-empty -- \
+        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
       | src-tree-py write-file-pages $plan_tsv $out_dir "$@"
     log ''
   done
@@ -278,8 +279,7 @@ tree-manifest() {
     # print relative path
     -o -type f -a -printf '%P\n'
   )
-  find $dir "${query[@]}" | 
-    grep -v 'demo/sparse-array.sh'  # $(( 1 << i )) is not a here doc
+  find $dir "${query[@]}"
 }
 
 highlight-other-tree() {

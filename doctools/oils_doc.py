@@ -348,8 +348,12 @@ class PygmentsPlugin(_Plugin):
         # unescape before passing to pygments, which will escape
         code = html_old.ToText(self.s, self.start_pos, self.end_pos)
 
-        lexer = pygments.lexers.get_lexer_by_name(self.lang)
-        formatter = pygments.formatters.HtmlFormatter()
+        # 2026-12-28 fix: Explicit imports needed
+        from pygments import lexers
+        from pygments import formatters
+
+        lexer = lexers.get_lexer_by_name(self.lang)
+        formatter = formatters.HtmlFormatter()
 
         highlighted = pygments.highlight(code, lexer, formatter)
         out.Print(highlighted)
