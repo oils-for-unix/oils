@@ -304,9 +304,11 @@ function decodeState(urlHash, tableStates, errElem) {
     var tableId = key.substring(kTablePrefixLength);
 
     if (!tableStates.hasOwnProperty(tableId)) {
-      // The user could have entered a bad ID
-      userError(errElem, 'Invalid table ID [' + tableId + ']');
-      return;
+      // Not an error: a page can carry the URL hash on to other pages, and
+      // they may not have every table.  (doctools/src_tree.py does this.)
+      // Skip it, and still decode the rest.
+      console.log("Ignoring table that doesn't exist: " + tableId);
+      continue;
     }
 
     var state = tableStates[tableId];
