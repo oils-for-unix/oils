@@ -272,11 +272,14 @@ FILE_BODY_T = T("""\
 </div>
 
 {.define OUTLINE}
-{.section is_markdown}
-{md_outline|raw}
-{.or}
+{# A page has one of these: Markdown headings, or code with line numbers}
+{# The label is HTML, e.g. a Markdown heading with &amp;}
+{.repeated section md_outline}
+<a class="ind{indent}" href="#{frag_id|html-attr-value}">{label|raw}</a>
+{.end}
+{.section code_outline}
 <table class="outline-table">
-  {.repeated section code_outline}
+  {.repeated section @}
   <tr>
     <td class="num">{line_num}</td>
     <td><a class="ind{indent}" href="#L{line_num}">{label}</a></td>
@@ -354,38 +357,6 @@ DIR_BODY_T = T("""\
 FILE_GROUP = {'BODY': FILE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 DIR_GROUP = {'BODY': DIR_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 
-# For _WriteFilePage().  The label is HTML, e.g. a Markdown heading with &amp;
-OUTLINE_T = T("""\
-{.repeated section items}
-<a class="ind{indent}" href="#{frag_id|html-attr-value}">{label|raw}</a>
-{.end}
-""",
-              default_formatter='html')
-
-
-def _OutlineHtml(outline):
-    # type: (List[Tuple[int, str, str]]) -> str
-    """The outline of a Markdown page, from src_outline.DocumentOutline()"""
-    items = [{
-        'indent': indent,
-        'label': label,
-        'frag_id': frag_id
-    } for indent, label, frag_id in outline]
-    return OUTLINE_T.expand({'items': items})
-
-
-def _CodeOutlineItems(outline):
-    # type: (List[Tuple[int, str, int]]) -> List[Dict[str, Any]]
-    """For FILE_BODY_T, from src_outline.SourceCodeOutline().
-
-    It links to #L12.
-    """
-    return [{
-        'indent': indent,
-        'label': label,
-        'line_num': line_num
-    } for indent, label, line_num in outline]
-
 
 def _TopBarLinks(opts, relative_url_prefix, rel_path=None):
     # type: (Any, str, Optional[str]) -> List[Dict[str, str]]
@@ -438,29 +409,39 @@ def _WriteFilePage(rel_path, html_frag, summary, root_node, opts, out_f):
     is_markdown = rel_path.endswith('.md')
 
     css_names = ['src-tree.css']
-    code_outline = []  # type: List[Tuple[int, str, int]]
+    # For {.define OUTLINE}.  A Markdown page links to #heading, and code
+    # links to #L12.
+    md_outline = []  # type: List[Dict[str, Any]]
+    code_outline = []  # type: List[Dict[str, Any]]
     rendered = ''
-    md_outline = ''
     if is_markdown:
         css_names.append('src-tree-md.css')
         # Links in the doc need the whole tree, e.g. to know if a file is raw
-        rendered, outline = src_tree_md.Render(
+        rendered, headings = src_tree_md.Render(
             rel_path,
             root_node,
             convert_pipe_tables=opts.convert_pipe_tables,
             insert_toc=False)
-        md_outline = _OutlineHtml(outline)
+        md_outline = [{
+            'indent': indent,
+            'label': label,
+            'frag_id': frag_id
+        } for indent, label, frag_id in headings]
     else:
         with open(rel_path) as f:
-            code_outline = src_outline.SourceCodeOutline(
-                rel_path, f.readlines())
+            defs = src_outline.SourceCodeOutline(rel_path, f.readlines())
+        code_outline = [{
+            'indent': indent,
+            'label': label,
+            'line_num': line_num
+        } for indent, label, line_num in defs]
 
     data = _PageData(opts, rel_path, rel_path, relative_url_prefix, css_names,
                      True)
     data.update({
         'is_markdown': is_markdown,
         'has_outline': is_markdown or bool(code_outline),
-        'code_outline': _CodeOutlineItems(code_outline),
+        'code_outline': code_outline,
         'rows': html_frag,
         'num_lines': summary['num_lines'],
         'num_sig_lines': summary['num_sig_lines'],

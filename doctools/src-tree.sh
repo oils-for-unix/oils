@@ -204,6 +204,7 @@ highlight-oils() {
   time all-html-to-files $www_dir $BASE_DIR > $counts_tsv
 
   # Now write index.html dir listings
+  log "Writing dir pages to $www_dir"
   time src-tree-py write-dir-pages $BASE_DIR/plan.tsv $counts_tsv $www_dir
 }
 
