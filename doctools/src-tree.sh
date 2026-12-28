@@ -249,18 +249,24 @@ tree-manifest() {
   local dir=$1
 
   local -a query=(
-       \( -name '.git' -a -prune \) \
-    -o \( -name '*.age' -a -prune \) \
-       # don't count oils.DEPS
-    -o \( -name '*.DEPS' -a -prune \) \
-       # big Oils dirs.  We DO want dirs like _devbuild and _gen, since we can
-       # look at the source.
-    -o \( -name '_build' -a -prune \) \
-    -o \( -name '_cache' -a -prune \) \
-    -o \( -name '_release' -a -prune \) \
-    -o \( -name '_tmp' -a -prune \) \
-    -o \( -name 'Python-2.7.*' -a -prune \) \
-    -o \( -type f -a -printf '%P\n' \) 
+       -name '.git' -a -prune
+
+    # no encrypted files
+    -o -name '*.age' -a -prune
+
+    # don't count oils.DEPS
+    -o -name '*.DEPS' -a -prune
+
+    # big Oils dirs.  We DO want dirs like _devbuild and _gen, since we can
+    # look at the source.
+    -o -name '_build' -a -prune
+    -o -name '_cache' -a -prune
+    -o -name '_release' -a -prune
+    -o -name '_tmp' -a -prune
+    -o -name 'Python-2.7.*' -a -prune
+
+    # print relative path
+    -o -type f -a -printf '%P\n'
   )
   find $dir "${query[@]}" | 
     grep -v 'demo/sparse-array.sh'  # $(( 1 << i )) is not a here doc
