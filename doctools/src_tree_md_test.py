@@ -12,16 +12,16 @@ from doctools.util import M
 class SrcTreeMdTest(unittest.TestCase):
 
     def testFixHrefs(self):
-        files_tsv = ''.join('\t'.join(row) + '\n' for row in [
-            src_tree.FILES_TSV_HEADER,
-            ['pglu/plan.py', '10', '8', '0'],
-            ['pglu/big.md', '5000', '4000', '1'],
-            ['doc/pglu/README.md', '3', '2', '0'],
-            ['pglu/a b.py', '1', '1', '0'],
-            ['pglu/c/a:b.py', '1', '1', '0'],
+        plan_tsv = ''.join('\t'.join(row) + '\n' for row in [
+            src_tree.PLAN_TSV_HEADER,
+            ['pglu/plan.py', '0'],
+            ['pglu/big.md', '1'],
+            ['doc/pglu/README.md', '0'],
+            ['pglu/a b.py', '0'],
+            ['pglu/c/a:b.py', '0'],
         ])
         root = src_tree.DirNode()
-        src_tree.MakeTree(cStringIO.StringIO(files_tsv), root)
+        src_tree.MakePlanTree(cStringIO.StringIO(plan_tsv), root)
 
         for href, expected in [
             ('plan.py', 'plan.py.html'),

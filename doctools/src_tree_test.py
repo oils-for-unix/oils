@@ -16,16 +16,27 @@ def _Tsv(rows):
 
 class SrcTreeTest(unittest.TestCase):
 
-    def testMakeTreeAndSumLines(self):
+    def testPlanCountsAndSumLines(self):
         root = src_tree.DirNode()
-        src_tree.MakeTree(
+        n = src_tree.MakePlanTree(
             _Tsv([
-                src_tree.FILES_TSV_HEADER,
-                ['README.md', '10', '7', '0'],
-                ['a/x.py', '100', '80', '0'],
-                ['a/b/big.py', '5000', '4000', '1'],
-                ['a/b/name with spaces.sh', '3', '2', '0'],
+                src_tree.PLAN_TSV_HEADER,
+                ['README.md', '0'],
+                ['a/x.py', '0'],
+                ['a/b/big.py', '1'],
+                ['a/b/name with spaces.sh', '0'],
             ]), root)
+        self.assertEqual(4, n)
+
+        n = src_tree.AddCounts(
+            _Tsv([
+                src_tree.COUNTS_TSV_HEADER,
+                ['a/b/big.py', '5000', '4000'],
+                ['README.md', '10', '7'],
+                ['a/x.py', '100', '80'],
+                ['a/b/name with spaces.sh', '3', '2'],
+            ]), root)
+        self.assertEqual(4, n)
         src_tree.SumLines(root)
 
         self.assertEqual(
@@ -44,18 +55,30 @@ class SrcTreeTest(unittest.TestCase):
         self.assertEqual((5103, 4082), (a.num_lines, a.num_sig_lines))
         self.assertEqual((5113, 4089), (root.num_lines, root.num_sig_lines))
 
-    def testMakeTreeErrors(self):
+    def testTsvErrors(self):
         root = src_tree.DirNode()
         # Old format with no header
-        self.assertRaises(RuntimeError, src_tree.MakeTree,
+        self.assertRaises(RuntimeError, src_tree.MakePlanTree,
                           cStringIO.StringIO('a/x.py lines=3\n'), root)
         # Missing a column
+        self.assertRaises(RuntimeError, src_tree.MakePlanTree,
+                          _Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py']]), root)
+
+        src_tree.MakePlanTree(_Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py', '0']]),
+                              root)
+        # Not in the plan
         self.assertRaises(
-            RuntimeError, src_tree.MakeTree,
-            _Tsv([src_tree.FILES_TSV_HEADER, ['a/x.py', '3', '2']]), root)
+            RuntimeError, src_tree.AddCounts,
+            _Tsv([src_tree.COUNTS_TSV_HEADER, ['a/y.py', '3', '2']]), root)
+        # Counted twice
+        self.assertRaises(
+            RuntimeError, src_tree.AddCounts,
+            _Tsv([
+                src_tree.COUNTS_TSV_HEADER, ['a/x.py', '3', '2'],
+                ['a/x.py', '3', '2']
+            ]), root)
 
-
-    def testTreeTsv(self):
+    def testPlanTsv(self):
         tmp = tempfile.mkdtemp()
         try:
             small = os.path.join(tmp, 'small.py')
@@ -66,13 +89,13 @@ class SrcTreeTest(unittest.TestCase):
                 f.write('#' * (src_tree.MAX_RENDER_BYTES + 1))
 
             out_f = cStringIO.StringIO()
-            src_tree.WriteTreeTsv(cStringIO.StringIO(small + '\n' + big + '\n'),
+            src_tree.WritePlanTsv(cStringIO.StringIO(small + '\n' + big + '\n'),
                                   out_f)
         finally:
             shutil.rmtree(tmp)
 
         root = src_tree.DirNode()
-        src_tree.MakeRawTree(cStringIO.StringIO(out_f.getvalue()), root)
+        src_tree.MakePlanTree(cStringIO.StringIO(out_f.getvalue()), root)
 
         self.assertEqual({'raw': False}, src_tree.FileAttrs(root, small))
         self.assertEqual({'raw': True}, src_tree.FileAttrs(root, big))
