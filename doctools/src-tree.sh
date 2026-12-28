@@ -227,7 +227,7 @@ publish-oils() {
   #
   # Example:
   #   doctools/src-tree.sh highlight-oils
-  #   doctools/src-tree.sh publish-oils             # to ~/www/oils-new
+  #   doctools/src-tree.sh publish-oils  # to ~/www/private/oils
   #
   # Pages link to CSS in ../../web, relative to the root of the tree, so the
   # tree goes in pub/src-tree.wwz, and the CSS in web/
@@ -248,10 +248,15 @@ publish-oils() {
 tree-manifest() {
   local dir=$1
 
-  find $dir \
+  local -a query=(
        \( -name '.git' -a -prune \) \
     -o \( -name '*.age' -a -prune \) \
-    -o \( -type f -a -printf '%P\n' \)
+       # don't count oils.DEPS
+    -o \( -name '*.DEPS' -a -prune \) \
+    -o \( -type f -a -printf '%P\n' \) 
+  )
+  find $dir "${query[@]}" | 
+    grep -v 'demo/sparse-array.sh'  # $(( 1 << i )) is not a here doc
 }
 
 highlight-other-tree() {
