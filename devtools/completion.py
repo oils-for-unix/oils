@@ -35,9 +35,9 @@ def ParseShellFunctions(f):
     match = FUNC_RE.match(line)
     if match:
       actions.append(match.group(1))
-    # some line starts with "$@"
     line = line.lstrip()
-    if line.startswith('"$@"') or line.startswith('run-task "$@"'):
+    # Include task-five scripts such as build/py.sh (OpenAI Codex).
+    if line.startswith(('"$@"', 'run-task "$@"', 'task-five "$@"')):
       dispatch = True
 
   if dispatch:
