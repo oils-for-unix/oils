@@ -506,7 +506,7 @@ all() {
   time-helper
 
   # help topics and chapter links are extracted from doc/ref
-  build/doc.sh all-ref
+  build/doc.sh oils-ref
 }
 
 gitpod-minimal() {

@@ -18,8 +18,8 @@
 #     $0 run-code-all  # check all code
 #
 #   build docs:
-#     $0 all-ref
-#     $0 all-markdown
+#     $0 oils-ref
+#     $0 named-markdown
 
 : ${LIB_OSH=stdlib/osh}
 source $LIB_OSH/bash-strict.sh
@@ -421,7 +421,7 @@ special() {
   split-and-render doc/release-quality.md _tmp/release-quality.html
 }
 
-all-markdown() {
+named-markdown() {
   make-dirs
 
   # TODO: We can set repo_url here!  Then we don't need it for most docs.
@@ -762,7 +762,7 @@ indices-chapters() {
   fi
 }
 
-all-ref() {
+oils-ref() {
   ### Build doc/ref in text and HTML.  Depends on libcmark.so
 
   rm -f $TEXT_DIR/*
@@ -935,8 +935,8 @@ run-for-release() {
 
   # Docs
   # Writes _release/VERSION and _tmp/release-index.html
-  all-markdown
-  all-ref
+  named-markdown
+  oils-ref
   all-redirects  # backward compat
 
   fmt-check  # Needs to run *after* we build the HTML
@@ -989,28 +989,6 @@ Generate it with:
 
 gen-readme-index() {
   _gen-readme-index > README-index.md
-}
-
-#
-# Golden tests
-#
-# $0 golden-tree
-# $0 determinstic-build  # with new code
-# $0 compare-golden
-
-deterministic() {
-  # build without varying timestamp
-  DOC_TIMESTAMP='GOLD' $0 soil-run
-}
-
-golden-tree() {
-  rm -r -f _release/VERSION/ _release/VERSION_gold/
-  deterministic
-  cp -r _release/VERSION/ _release/VERSION_gold
-}
-
-compare-golden() {
-  diff -r -u _release/VERSION_gold _release/VERSION/ 
 }
 
 task-five "$@"
