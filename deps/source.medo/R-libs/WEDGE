@@ -49,7 +49,7 @@ wedge-install() {
   # Also consider adding ggplot.
   if true; then
     INSTALL_DEST=$install_dir Rscript -e \
-      'install.packages(c("rlang", "dplyr", "tidyr", "stringr", "RUnit", "ggplot2"), lib=Sys.getenv("INSTALL_DEST"), repos="https://cloud.r-project.org")'
+      'install.packages(c("rlang", "dplyr", "tidyr", "stringr", "RUnit", "ggplot2"), lib=Sys.getenv("INSTALL_DEST"), repos="https://cran.r-project.org")'
   fi
 }
 
