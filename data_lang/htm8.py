@@ -191,14 +191,11 @@ HTM8_LEX = CHAR_LEX + [
 
     # Tags
     # Notes:
-    # - We look for a valid tag name, but we don't validate attributes.
-    #   That's done in the tag lexer.
+    # - Lexer._ReadAttrs() lexes the attributes after <a, and decides if it's
+    #   a StartTag <a> or a StartEndTag <br/>
     # - We don't allow leading whitespace
     (r'</ (%s) >' % _NAME_RE, h8_id.EndTag),
-    # self-closing <br/>  comes before StartTag
-    # could/should these be collapsed into one rule?
-    (r'<  (%s) [^>\x00]* />' % _NAME_RE, h8_id.StartEndTag),  # end </a>
-    (r'<  (%s) [^>\x00]* >' % _NAME_RE, h8_id.StartTag),  # start <a>
+    (r'< (%s)' % _NAME_RE, h8_id.TagBegin),
 
     # HTML5 allows unescaped > in raw data, but < is not allowed.
     # https://stackoverflow.com/questions/10462348/right-angle-bracket-in-html
@@ -210,7 +207,7 @@ HTM8_LEX = CHAR_LEX + [
     # NUL is the end, an accomodation for re2c.  Like we do in frontend/match.
     (r'\x00', h8_id.EndOfStream),
     # This includes < - it is not BadLessThan because it's NOT recoverable
-    (r'.', h8_id.Invalid),
+    (r'[^\x00]', h8_id.Invalid),
 ]
 
 # Old notes:
@@ -238,14 +235,62 @@ HTM8_LEX = CHAR_LEX + [
 HTM8_LEX_COMPILED = MakeLexer(HTM8_LEX)
 
 
+def _MatchFirst(rules, s, pos):
+    # type: (List[Tuple[Any, int]], str, int) -> Tuple[int, Any]
+    """The ID and match object of the first rule that matches.
+
+    Like _LongestMatch() in frontend/match.py, the end of s acts like the NUL
+    terminator that C++ strings have, so the \x00 rules match there.
+    """
+    if pos >= len(s):
+        s = '\0'
+        pos = 0
+    for pat, tok_id in rules:
+        m = pat.match(s, pos)
+        if m:
+            return tok_id, m
+    raise AssertionError('No rule matched at %d' % pos)
+
+
+def _Canonical(name):
+    # type: (str) -> str
+    """Tag and attribute names are case-insensitive."""
+    # Most names are already lower case, so avoid allocation with this
+    # conditional
+    if name.islower():
+        return name
+    else:
+        return name.lower()
+
+
+# Each attribute of a tag takes this many ints in Lexer.attr_spans:
+#
+#   name_start, name_end, equal_end, val_start, val_end
+#
+# val_start and val_end are -1 for <a missing> and <a empty=>
+_ATTR_SIZE = 5
+
+
 class Lexer(object):
 
-    def __init__(self, s, left_pos=0, right_pos=-1, no_special_tags=False):
-        # type: (str, int, int, bool) -> None
+    def __init__(self,
+                 s,
+                 left_pos=0,
+                 right_pos=-1,
+                 no_special_tags=False,
+                 no_ambiguous_slash=False):
+        # type: (str, int, int, bool, bool) -> None
+        """
+        Args:
+          no_special_tags: for XML, <script> and <style> aren't special
+          no_ambiguous_slash: <img src=/> is an error, rather than
+            src="/", as in HTML5
+        """
         self.s = s
         self.pos = left_pos
         self.right_pos = len(s) if right_pos == -1 else right_pos
         self.no_special_tags = no_special_tags
+        self.no_ambiguous_slash = no_ambiguous_slash
 
         # string -> compiled regex pattern object
         self.cache = {}  # type: Dict[str, Any]
@@ -258,6 +303,13 @@ class Lexer(object):
         # - Unset on other tags
         self.tag_pos_left = -1
         self.tag_pos_right = -1
+
+        # Attributes of the current StartTag or StartEndTag, lexed eagerly.
+        # The list is reused, so it only allocates when it grows.  See
+        # _ATTR_SIZE.
+        self.attr_spans = []  # type: List[int]
+        self.attr_kinds = []  # type: List[attr_value_t]
+        self.num_attrs = 0
 
     def _Read(self):
         # type: () -> Tuple[h8_id_t, int]
@@ -287,7 +339,8 @@ class Lexer(object):
         for pat, tok_id in HTM8_LEX_COMPILED:
             m = pat.match(self.s, self.pos)
             if m:
-                if tok_id in (h8_id.StartTag, h8_id.EndTag, h8_id.StartEndTag):
+                self.num_attrs = 0
+                if tok_id in (h8_id.TagBegin, h8_id.EndTag):
                     self.tag_pos_left = m.start(1)
                     self.tag_pos_right = m.end(1)
                 else:
@@ -315,16 +368,191 @@ class Lexer(object):
                                        self.pos)
                     return h8_id.CData, pos + 3  # ]]>
 
-                if tok_id == h8_id.StartTag:
-                    # TODO: reduce allocations
-                    if (self.TagNameEquals('script') or
-                            self.TagNameEquals('style')):
-                        # <SCRipt a=b>  -> </SCRipt>
-                        self.search_state = '</' + self._LiteralTagName() + '>'
+                if tok_id == h8_id.TagBegin:
+                    tok_id, end_pos = self._ReadAttrs(m.end())
+                    if tok_id == h8_id.StartTag:
+                        # TODO: reduce allocations
+                        if (self.TagNameEquals('script') or
+                                self.TagNameEquals('style')):
+                            # <SCRipt a=b>  -> </SCRipt>
+                            self.search_state = ('</' + self._LiteralTagName() +
+                                                 '>')
+                    return tok_id, end_pos
 
                 return tok_id, m.end()
         else:
             raise AssertionError('h8_id.Invalid rule should have matched')
+
+    def _AppendAttr(self, name_start, name_end, equal_end, val_kind,
+                    val_start, val_end):
+        # type: (int, int, int, attr_value_t, int, int) -> None
+        n = self.num_attrs
+        if n == len(self.attr_kinds):
+            self.attr_spans.extend([0] * _ATTR_SIZE)
+            self.attr_kinds.append(val_kind)
+        else:
+            self.attr_kinds[n] = val_kind
+
+        a = self.attr_spans
+        i = n * _ATTR_SIZE
+        a[i] = name_start
+        a[i + 1] = name_end
+        a[i + 2] = equal_end
+        a[i + 3] = val_start
+        a[i + 4] = val_end
+        self.num_attrs += 1
+
+    def _ReadQuoted(self, pos, quote_id):
+        # type: (int, h8_id_t) -> int
+        """Read the inside of "" or '', starting after the opening quote.
+
+        Returns the position of the closing quote, or -1.
+        """
+        while True:
+            tok_id, m = _MatchFirst(QUOTED_VALUE_LEX_COMPILED, self.s, pos)
+            if tok_id == h8_id.Invalid:  # e.g. a missing quote
+                return -1
+            if tok_id == quote_id:
+                return pos
+            pos = m.end(0)
+
+    def _ReadAttrs(self, pos):
+        # type: (int) -> Tuple[h8_id_t, int]
+        """Read the attributes after <a, up to > or />.
+
+        Returns StartTag, StartEndTag, or Invalid, and the end position.
+        """
+        s = self.s
+        while True:
+            a, m = _MatchFirst(A_NAME_LEX_COMPILED, s, pos)
+            if a == attr_name.Invalid:  # e.g. <a !>
+                return h8_id.Invalid, pos
+
+            if a == attr_name.Done:
+                if m.group(1) is None:
+                    return h8_id.StartTag, m.end(0)
+                else:
+                    return h8_id.StartEndTag, m.end(0)
+
+            # attr_name.Ok
+            name_start = m.start(1)
+            name_end = m.end(1)
+            equal_end = m.end(0)  # XML conversion needs this
+
+            if m.group(2) is None:  # <a missing>
+                self._AppendAttr(name_start, name_end, equal_end,
+                                 attr_value_e.Missing, -1, -1)
+                # Don't consume the space after the name, which separates it
+                # from the next one
+                pos = name_end
+                continue
+
+            pos = equal_end
+            v, m = _MatchFirst(A_VALUE_LEX_COMPILED, s, pos)
+
+            if v == h8_val_id.UnquotedVal:  # <a href=foo>
+                val_end = m.end(0)
+                if (self.no_ambiguous_slash and s[val_end - 1] == '/' and
+                        val_end < len(s) and s[val_end] == '>'):
+                    return h8_id.Invalid, val_end - 1
+                self._AppendAttr(name_start, name_end, equal_end,
+                                 attr_value_e.Unquoted, pos, val_end)
+                pos = val_end
+
+            elif v in (h8_val_id.DoubleQuote, h8_val_id.SingleQuote):
+                if v == h8_val_id.DoubleQuote:
+                    quote_id = h8_id.DoubleQuote
+                    val_kind = attr_value_e.DoubleQuoted
+                else:
+                    quote_id = h8_id.SingleQuote
+                    val_kind = attr_value_e.SingleQuoted
+
+                val_start = m.end(0)
+                val_end = self._ReadQuoted(val_start, quote_id)
+                if val_end == -1:
+                    return h8_id.Invalid, val_start
+                self._AppendAttr(name_start, name_end, equal_end, val_kind,
+                                 val_start, val_end)
+                pos = val_end + 1  # past the closing quote
+
+            else:  # h8_val_id.NoMatch, e.g. <a empty=>
+                self._AppendAttr(name_start, name_end, equal_end,
+                                 attr_value_e.Empty, -1, -1)
+
+    def NumAttrs(self):
+        # type: () -> int
+        """The number of attributes of the current StartTag or StartEndTag."""
+        return self.num_attrs
+
+    def _AttrIndex(self, name):
+        # type: (str) -> int
+        """The index of the first attribute with this lower case name, or -1."""
+        a = self.attr_spans
+        for i in xrange(self.num_attrs):
+            j = i * _ATTR_SIZE
+            # TODO: compare in place, without allocating
+            if _Canonical(self.s[a[j]:a[j + 1]]) == name:
+                return i
+        return -1
+
+    def AttrValueSpan(self, name):
+        # type: (str) -> Tuple[int, int]
+        """The (start, end) of an attribute's value, as written.
+
+        Returns (-1, -1) if the attribute isn't there, or has no value, like
+        <a missing> or <a empty=>.
+        """
+        i = self._AttrIndex(name)
+        if i == -1:
+            return -1, -1
+        j = i * _ATTR_SIZE
+        return self.attr_spans[j + 3], self.attr_spans[j + 4]
+
+    def GetAttrRaw(self, name):
+        # type: (str) -> Optional[str]
+        """The value of an attribute as written, or None if it isn't there.
+
+        Entities like &amp; aren't decoded.  <a missing> and <a empty=> give ''.
+        """
+        i = self._AttrIndex(name)
+        if i == -1:
+            return None
+        j = i * _ATTR_SIZE
+        start = self.attr_spans[j + 3]
+        if start == -1:
+            return ''
+        return self.s[start:self.attr_spans[j + 4]]
+
+    def AllAttrsRawSlice(self):
+        # type: () -> List[Tuple[int, int, int, attr_value_t, int, int]]
+        """All attributes, as tuples of positions, and the kind of value:
+
+          (name_start, name_end, equal_end, attr_value_t, val_start, val_end)
+        """
+        a = self.attr_spans
+        result = []  # type: List[Tuple[int, int, int, attr_value_t, int, int]]
+        for i in xrange(self.num_attrs):
+            j = i * _ATTR_SIZE
+            result.append((a[j], a[j + 1], a[j + 2], self.attr_kinds[i],
+                           a[j + 3], a[j + 4]))
+        return result
+
+    def AllAttrsRaw(self):
+        # type: () -> List[Tuple[str, str]]
+        """All attributes, like [('class', 'foo'), ('href', '?a=1&amp;b=2')]
+
+        The values are as written, so entities aren't decoded.
+        """
+        a = self.attr_spans
+        s = self.s
+        pairs = []  # type: List[Tuple[str, str]]
+        for i in xrange(self.num_attrs):
+            j = i * _ATTR_SIZE
+            name = s[a[j]:a[j + 1]]
+            val_start = a[j + 3]
+            val = '' if val_start == -1 else s[val_start:a[j + 4]]
+            pairs.append((name, val))
+        return pairs
 
     def TagNamePos(self):
         # type: () -> int
@@ -350,13 +578,8 @@ class Lexer(object):
 
     def CanonicalTagName(self):
         # type: () -> str
-        tag_name = self._LiteralTagName()
-        # Most tags are already lower case, so avoid allocation with this conditional
-        # TODO: this could go in the mycpp runtime?
-        if tag_name.islower():
-            return tag_name
-        else:
-            return tag_name.lower()
+        # TODO: _Canonical() could go in the mycpp runtime?
+        return _Canonical(self._LiteralTagName())
 
     def Read(self):
         # type: () -> Tuple[h8_id_t, int]
@@ -390,12 +613,12 @@ A_NAME_LEX = [
     # unexpected EOF
 
     # The closing > or /> is treated as end of stream, and it's not an error.
-    (r'\s* /? >', attr_name.Done),
-
-    # NUL should not be possible, because the top-level
+    (r'\s* (/)? >', attr_name.Done),
 
     # This includes < - it is not BadLessThan because it's NOT recoverable
-    (r'.', attr_name.Invalid),
+    (r'[^\x00]', attr_name.Invalid),
+    # NUL is the end, like frontend/match.  It's an error inside a tag.
+    (r'\x00', attr_name.Invalid),
 ]
 
 A_NAME_LEX_COMPILED = MakeLexer(A_NAME_LEX)
@@ -418,7 +641,8 @@ A_VALUE_LEX = [
     (r'"', h8_val_id.DoubleQuote),
     (r"'", h8_val_id.SingleQuote),
     (_UNQUOTED_VALUE, h8_val_id.UnquotedVal),
-    (r'.', h8_val_id.NoMatch),
+    (r'[^\x00]', h8_val_id.NoMatch),
+    (r'\x00', h8_val_id.NoMatch),
 ]
 
 A_VALUE_LEX_COMPILED = MakeLexer(A_VALUE_LEX)
@@ -431,9 +655,10 @@ QUOTED_VALUE_LEX = CHAR_LEX + [
 
     # TODO: think about whitespace for efficient class= queries?
     #(r'[ \r\n\t]', h8_id.Whitespace),  # terminates unquoted values
-    (r'''[^"'<>&\x00]+''', h8_id.RawData),
-    # This includes > - it is not BadGreaterThan because it's NOT recoverable
-    (r'.', h8_id.Invalid),
+    # > is allowed, like HTML5: <a title="x > y">
+    (r'''[^"'<&\x00]+''', h8_id.RawData),
+    # NUL is the end, like frontend/match.  It means a missing quote.
+    (r'\x00', h8_id.Invalid),
 ]
 
 QUOTED_VALUE_LEX_COMPILED = MakeLexer(QUOTED_VALUE_LEX)

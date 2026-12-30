@@ -60,7 +60,6 @@ class UlTableParser(object):
     def __init__(self, lexer):
         # type: (htm8.Lexer) -> None
         self.lexer = lexer
-        self.attr_lexer = htm8.AttrLexer(lexer.s)
 
         self.tok_id = h8_id.Invalid
         self.start_pos = 0
@@ -210,12 +209,10 @@ class UlTableParser(object):
         balance = 0
         while True:
             if self.tok_id == h8_id.StartEndTag:
-                self.attr_lexer.Init(self.tok_id, self.lexer.TagNamePos(),
-                                     self.end_pos)
                 # TODO: remove td-attrs backward compat
                 if self.tag_name in ('td-attrs', 'cell-attrs'):
                     td_attrs_span = self.start_pos, self.end_pos
-                    td_attrs = htm8.AllAttrsRaw(self.attr_lexer)
+                    td_attrs = self.lexer.AllAttrsRaw()
                     #log('CELL ATTRS %r', self._CurrentString())
 
             elif self.tok_id == h8_id.StartTag:
@@ -348,12 +345,10 @@ class UlTableParser(object):
 
         tr_attrs = None
         if self.tok_id == h8_id.StartEndTag:
-            self.attr_lexer.Init(self.tok_id, self.lexer.TagNamePos(),
-                                 self.end_pos)
             if self.tag_name != 'row-attrs':
                 raise htm8.ParseError('Expected row-attrs, got %r' %
                                       self.tag_name)
-            tr_attrs = htm8.AllAttrsRaw(self.attr_lexer)
+            tr_attrs = self.lexer.AllAttrsRaw()
             self._Next()
             self._WhitespaceOk()
 

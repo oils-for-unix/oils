@@ -32,7 +32,6 @@ VOID_ELEMENTS = [
     'wbr',
 ]
 
-NO_LEX_ATTRS = 1 << 1  # skip href="?x=42&amp;y=99"
 NO_SPECIAL_TAGS = 1 << 2  # <script> <style>, VOID tags, etc.
 BALANCED_TAGS = 1 << 3  # are tags balanced?
 
@@ -40,10 +39,10 @@ BALANCED_TAGS = 1 << 3  # are tags balanced?
 def Validate(contents, flags, counters):
     # type: (str, int, Counters) -> None
 
-    attr_lx = htm8.AttrLexer(contents)
-
     no_special_tags = bool(flags & NO_SPECIAL_TAGS)
-    lx = htm8.Lexer(contents, no_special_tags=no_special_tags)
+    lx = htm8.Lexer(contents,
+                    no_special_tags=no_special_tags,
+                    no_ambiguous_slash=True)
     tokens = []
     start_pos = 0
     tag_stack = []
@@ -60,20 +59,11 @@ def Validate(contents, flags, counters):
 
         if tok_id == h8_id.StartEndTag:
             counters.num_start_end_tags += 1
-
-            attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-            if not bool(flags & NO_LEX_ATTRS):
-                all_attrs = htm8.AllAttrsRaw(attr_lx)
-                counters.num_attrs += len(all_attrs)
-            # TODO: val_lexer.NumTokens() can be replaced with tokens_out
+            counters.num_attrs += lx.NumAttrs()
 
         elif tok_id == h8_id.StartTag:
             counters.num_start_tags += 1
-
-            attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-            if not bool(flags & NO_LEX_ATTRS):
-                all_attrs = htm8.AllAttrsRaw(attr_lx)
-                counters.num_attrs += len(all_attrs)
+            counters.num_attrs += lx.NumAttrs()
 
             #counters.debug_attrs.extend(all_attrs)
 
@@ -128,8 +118,6 @@ def ToXml(htm8_str):
     # 4. void tags turned into self-closing tags
     # 5. case-sensitive tag matching - not sure about this
 
-    attr_lexer = htm8.AttrLexer(htm8_str)
-
     f = StringIO()
     out = Output(htm8_str, f)
 
@@ -148,8 +136,7 @@ def ToXml(htm8_str):
                       h8_id.DecChar):
             out.PrintUntil(end_pos)
         elif tok_id in (h8_id.StartTag, h8_id.StartEndTag):
-            attr_lexer.Init(tok_id, lx.TagNamePos(), end_pos)
-            all_attrs = htm8.AllAttrsRawSlice(attr_lexer)
+            all_attrs = lx.AllAttrsRawSlice()
             for name_start, name_end, equal_end, v, val_start, val_end in all_attrs:
                 if v == attr_value_e.Missing:  # <a missing>
                     out.PrintUntil(name_end)
@@ -234,14 +221,12 @@ def main(argv):
 
         return 0
 
-    elif action in ('quick-scan', 'lex-htm8', 'parse-htm8', 'parse-xml'):
+    elif action in ('lex-htm8', 'parse-htm8', 'parse-xml'):
 
         errors = []
         counters = Counters()
 
         flags = 0
-        if action == 'quick-scan':
-            flags |= NO_LEX_ATTRS
         if action.startswith('parse-'):
             flags |= BALANCED_TAGS
         if action == 'parse-xml':

@@ -10,6 +10,9 @@ module htm8
   | Comment | CommentBegin 
   | Processing | ProcessingBegin
   | CData | CDataBegin
+    # TagBegin is <a, before Lexer._ReadAttrs() finds the end of the tag, and
+    # whether it's a StartTag or StartEndTag
+  | TagBegin
 
   | StartTag | StartEndTag | EndTag 
 

@@ -19,7 +19,7 @@ import pprint
 import subprocess
 import sys
 
-from _devbuild.gen.htm8_asdl import h8_id, h8_id_t
+from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
 from doctools import html_lib
 from doctools import doc_html  # templates
@@ -89,13 +89,10 @@ class Heading(object):
         self.text_parts = []  # type: List[str]
 
 
-def _IsDivWithId(tok_id, lx, attr_lx, end_pos, css_id):
-    # type: (h8_id_t, htm8.Lexer, htm8.AttrLexer, int, str) -> bool
+def _IsDivWithId(lx, css_id):
+    # type: (htm8.Lexer, str) -> bool
     """Is the tag exactly <div id="css_id">, with no other attributes?"""
-    if lx.CanonicalTagName() != 'div':
-        return False
-    attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-    return htm8.AllAttrsRaw(attr_lx) == [('id', css_id)]
+    return lx.TagNameEquals('div') and lx.AllAttrsRaw() == [('id', css_id)]
 
 
 def FindHeadings(html_str):
@@ -119,7 +116,6 @@ def FindHeadings(html_str):
     dense_toc_pos = -1
 
     lx = htm8.Lexer(html_str)
-    attr_lx = htm8.AttrLexer(html_str)
     cur = None  # type: Optional[Heading]  # the heading we're inside
 
     pos = 0
@@ -133,9 +129,9 @@ def FindHeadings(html_str):
 
         if tok_id in (h8_id.StartTag, h8_id.StartEndTag):
             tag = lx.CanonicalTagName()
-            if _IsDivWithId(tok_id, lx, attr_lx, end_pos, 'toc'):
+            if _IsDivWithId(lx, 'toc'):
                 toc_pos = pos
-            elif _IsDivWithId(tok_id, lx, attr_lx, end_pos, 'dense-toc'):
+            elif _IsDivWithId(lx, 'dense-toc'):
                 dense_toc_pos = pos
 
             # Drop <a>, since the label goes inside <a href="#frag"> in the
@@ -144,9 +140,7 @@ def FindHeadings(html_str):
                 cur.html_parts.append(html_str[pos:end_pos])
 
             if tag in H_TAGS:
-                attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-                css_id = htm8.GetAttrRaw(attr_lx, 'id')
-                cur = Heading(tag, css_id, pos, lx.TagNamePos())
+                cur = Heading(tag, lx.GetAttrRaw('id'), pos, lx.TagNamePos())
                 headings.append(cur)
 
         elif tok_id == h8_id.EndTag:

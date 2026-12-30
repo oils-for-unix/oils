@@ -103,8 +103,11 @@ VALID_PARSE = [
 
     # allowed, but 3 < 4 is not allowed
     ('<a> 3 > 4 </a>', '<a> 3 &gt; 4 </a>'),
-    # allowed, but 3 > 4 is not allowed
+    # allowed, like HTML5
     ('<p x="3 < 4"></p>', ''),
+    ('<p x="3 > 4"></p>', ''),
+    ("<p x='3 > 4'></p>", ''),
+    ('<a href=">"></a>', ''),
     ('<b><a href="foo">link</a></b>', UNCHANGED),
 
     # TODO: should be self-closing
@@ -156,22 +159,8 @@ INVALID_TAG_LEX = [
     # bad attr
     '<a foo=bar !></a>',
 
-    # BUG: are we "overshooting" here?  We don't have a sentinel
-    # I wonder if a one-pass lex is just simpler:
-    # - It works with micro-syntax
-    # - And it doesn't have this problem, as well as the stupid / problem
-    # - You can add a sentinel, but then you mess up COW of forked processes,
-    #   potentially
-    # - As long as you don't allocate, I think it's not going to be any faster
-    # to skip the attributes
-    # - We could also handle <a href=">"> then
-
-    # Not allowed, but 3 < 4 is allowed
-    '<p x="3 > 4"></p>',
-    # with single quotes
-    "<p x='3 > 4'></p>",
-    # Same thing
-    '<a href=">"></a>',
+    # missing quote
+    '<a href="foo></a>',
 ]
 
 

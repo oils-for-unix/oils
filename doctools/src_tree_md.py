@@ -14,7 +14,7 @@ import os
 import urllib
 import urlparse
 
-from _devbuild.gen.htm8_asdl import h8_id, attr_name
+from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
 from vendor.typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
@@ -78,22 +78,6 @@ def _FixOneHref(href, rel_dir, root_node):
     return urlparse.urlunsplit((scheme, netloc, path, query, frag))
 
 
-def _HrefSpan(attr_lx):
-    # type: (htm8.AttrLexer) -> Tuple[int, int]
-    """The span of the href value of a tag, or (-1, -1)."""
-    while True:
-        n, _, _, _ = attr_lx.ReadName()
-        if n == attr_name.Ok:
-            is_href = attr_lx.AttrNameEquals('href')
-            _, start, end = attr_lx.ReadValue()
-            if is_href and start != -1:
-                return start, end
-        elif n == attr_name.Done:
-            return -1, -1
-        else:
-            raise htm8.LexError('Invalid attribute', attr_lx.s, attr_lx.pos)
-
-
 def FixHrefs(html_str, rel_dir, root_node):
     # type: (str, str, DirNode) -> str
     """Point the relative hrefs of <a> tags at pages in the tree.
@@ -106,7 +90,6 @@ def FixHrefs(html_str, rel_dir, root_node):
     f = cStringIO.StringIO()
     out = htm8.Output(html_str, f)
     lx = htm8.Lexer(html_str)
-    attr_lx = htm8.AttrLexer(html_str)
     while True:
         tok_id, end_pos = lx.Read()
         if tok_id == h8_id.EndOfStream:
@@ -117,8 +100,7 @@ def FixHrefs(html_str, rel_dir, root_node):
 
         if (tok_id in (h8_id.StartTag, h8_id.StartEndTag) and
                 lx.TagNameEquals('a')):
-            attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-            start, end = _HrefSpan(attr_lx)
+            start, end = lx.AttrValueSpan('href')
             if start != -1:
                 new = _FixOneHref(html_str[start:end], rel_dir, root_node)
                 if new is not None:

@@ -81,22 +81,6 @@ class AttrLexerTest(unittest.TestCase):
         else:
             self.fail('should have failed')
 
-    def testInvalid(self):
-        h = '<a !>'
-        attr_lx = _MakeAttrLexer(self, h)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Invalid)
-        self.assertEqual(-1, name_start)
-        self.assertEqual(-1, name_end)
-
-        try:
-            result = attr_lx.ReadValue()
-        except AssertionError as e:
-            print(e)
-        else:
-            self.fail('should have failed')
-
     def testEmpty(self):
         h = '<img src=>'
         attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartTag)
@@ -208,37 +192,142 @@ class AttrLexerTest(unittest.TestCase):
         #log('n = %r', attr_name_str(n))
         self.assertEqual(n, attr_name.Done)
 
-    def testDoubleQuoted_Bad(self):
-        h = '<a x="foo>'
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartTag)
+class AttrTest(unittest.TestCase):
+    """Attributes are lexed eagerly, by Lexer.Read()"""
 
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(3, name_start)
-        self.assertEqual(4, name_end)
+    def _ReadTag(self, h, expected_tag=h8_id.StartTag, **kwargs):
+        # type: (str, h8_id_t, Any) -> htm8.Lexer
+        lx = htm8.Lexer(h, **kwargs)
+        tok_id, end_pos = lx.Read()
+        self.assertEqual(expected_tag, tok_id, h8_id_str(tok_id))
+        return lx
 
-        try:
-            v, attr_start, attr_end = attr_lx.ReadValue()
-        except htm8.LexError as e:
-            print(e)
-        else:
-            self.fail('Expected LexError')
+    def testInvalid(self):
+        # type: () -> None
+        for h in [
+                '<a !>',
+                '<a foo=bar !>',
+                '<a x="foo>',  # missing quote
+                "<a x='foo>",
+                '<a x=y"z">',
+                '<a',
+                '<a x',
+                '<a x=',
+                '<a!>',
+                '<a\n!>',  # the catch-all rule matches newlines
+                '<a x="foo',  # end of input in a quoted value
+                "<a x='foo",
+                '<a x=foo',
+                '<a\x00>',  # NUL is the end, like frontend/match
+                '<a x="\x00">',
+        ]:
+            self._ReadTag(h, expected_tag=h8_id.Invalid)
 
-    def testSingleQuoted_Bad(self):
-        h = "<a x='foo>"
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartTag)
+    def testGreaterThanInQuotes(self):
+        # type: () -> None
+        h = '<a href=">" title=\'x > y\'>z</a>'
+        lx = self._ReadTag(h)
+        self.assertEqual([('href', '>'), ('title', 'x > y')], lx.AllAttrsRaw())
 
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(3, name_start)
-        self.assertEqual(4, name_end)
+        h = '<img alt="/>">'
+        lx = self._ReadTag(h)
+        self.assertEqual('/>', lx.GetAttrRaw('alt'))
 
-        try:
-            v, attr_start, attr_end = attr_lx.ReadValue()
-        except htm8.LexError as e:
-            print(e)
-        else:
-            self.fail('Expected LexError')
+    def testTrailingSlashInTag(self):
+        # type: () -> None
+
+        # Like HTML5: the value is / and it's not self-closing
+        lx = self._ReadTag('<img src=/>')
+        self.assertEqual('/', lx.GetAttrRaw('src'))
+        lx = self._ReadTag('<img src=foo/>')
+        self.assertEqual('foo/', lx.GetAttrRaw('src'))
+
+        # Unless we disallow it
+        self._ReadTag('<img src=/>',
+                      expected_tag=h8_id.Invalid,
+                      no_ambiguous_slash=True)
+        self._ReadTag('<img src=foo/>',
+                      expected_tag=h8_id.Invalid,
+                      no_ambiguous_slash=True)
+
+        # Not ambiguous
+        for h in ['<img src=/ />', '<img src="/"/>', '<a href=/foo/bar />']:
+            self._ReadTag(h,
+                          expected_tag=h8_id.StartEndTag,
+                          no_ambiguous_slash=True)
+        lx = self._ReadTag('<a href=/foo/bar >', no_ambiguous_slash=True)
+        self.assertEqual('/foo/bar', lx.GetAttrRaw('href'))
+
+    def testValueSpan(self):
+        # type: () -> None
+        h = '<a class=x HREF="foo.html" missing empty=>'
+        lx = self._ReadTag(h)
+        self.assertEqual(4, lx.NumAttrs())
+
+        # Names are case-insensitive
+        start, end = lx.AttrValueSpan('href')
+        self.assertEqual('foo.html', h[start:end])
+
+        self.assertEqual((-1, -1), lx.AttrValueSpan('empty'))
+        self.assertEqual((-1, -1), lx.AttrValueSpan('missing'))
+        self.assertEqual((-1, -1), lx.AttrValueSpan('oops'))
+
+        self.assertEqual('', lx.GetAttrRaw('empty'))
+        self.assertEqual('', lx.GetAttrRaw('missing'))
+        self.assertEqual(None, lx.GetAttrRaw('oops'))
+
+    def testAttrsOfCurrentTag(self):
+        # type: () -> None
+        lx = htm8.Lexer('<a x=1><b/></a>')
+
+        tok_id, _ = lx.Read()
+        self.assertEqual([('x', '1')], lx.AllAttrsRaw())
+
+        tok_id, _ = lx.Read()
+        self.assertEqual(h8_id.StartEndTag, tok_id)
+        self.assertEqual(0, lx.NumAttrs())
+
+        tok_id, _ = lx.Read()
+        self.assertEqual(h8_id.EndTag, tok_id)
+        self.assertEqual(None, lx.GetAttrRaw('x'))
+
+    def testAllAttrsRawSlice(self):
+        # type: () -> None
+        h = '<p double="" single=\'\' empty= value missing empty2=>'
+        lx = self._ReadTag(h)
+        self.assertEqual([
+            ('double', ''),
+            ('single', ''),
+            ('empty', 'value'),
+            ('missing', ''),
+            ('empty2', ''),
+        ], lx.AllAttrsRaw())
+
+        kinds = [t[3] for t in lx.AllAttrsRawSlice()]
+        self.assertEqual([
+            attr_value_e.DoubleQuoted,
+            attr_value_e.SingleQuoted,
+            attr_value_e.Unquoted,
+            attr_value_e.Missing,
+            attr_value_e.Empty,
+        ], kinds)
+
+    def testSameAsAttrLexer(self):
+        # type: () -> None
+        """Until AttrLexer is deleted"""
+        for h in [
+                '<a href=foo class="bar" />',
+                '<a href="?foo=1&amp;bar=2" />',
+                '<p double="" single=\'\' empty= value missing empty2=>',
+                '<button disabled>',
+                '<a  x = "1"\n  y=\'2\'>',
+        ]:
+            lx = htm8.Lexer(h)
+            tok_id, end_pos = lx.Read()
+            attr_lx = htm8.AttrLexer(h)
+            attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
+            self.assertEqual(htm8.AllAttrsRawSlice(attr_lx),
+                             lx.AllAttrsRawSlice())
 
 
 class AttrLexerWrapperTest(unittest.TestCase):
@@ -337,17 +426,6 @@ class AttrLexerWrapperTest(unittest.TestCase):
         if 0:
             slices = lex.AllAttrsRawSlice()
             log('slices %s', slices)
-
-    def testInvalidTag(self):
-        # type: () -> None
-        try:
-            lex = _MakeAttrLexer(self, '<a foo=bar !></a>')
-            all_attrs = htm8.AllAttrsRaw(lex)
-        except htm8.LexError as e:
-            print(e)
-        else:
-            self.fail('Expected LexError')
-
 
 def ValidTokenList(s, no_special_tags=False):
     # type: (str, bool) -> List[Tuple[h8_id_t, int]]
