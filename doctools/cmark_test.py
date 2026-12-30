@@ -9,6 +9,7 @@ import unittest
 from pprint import pprint
 
 import cmark  # module under test
+from doctools.util import M
 
 # No TOC!
 SIMPLE_DOC = cStringIO.StringIO("""
@@ -115,7 +116,9 @@ class RenderTest(unittest.TestCase):
 
         out_file = cStringIO.StringIO()
         cmark.Render(opts, {}, SIMPLE_DOC, out_file)
-        self.assertEqual('<p>hi</p>\n', out_file.getvalue())
+        self.assertEqual(M('''
+            <p>hi</p>
+            '''), out_file.getvalue())
 
         out_file = cStringIO.StringIO()
         cmark.Render(opts, {}, TOC_DOC, out_file)
@@ -135,6 +138,28 @@ class RenderTest(unittest.TestCase):
         h = out_file.getvalue()
         self.assert_('<div class="toclevel1"><a href="#one">' in h, h)
 
+    def testTocLabelWithLink(self):
+        # type: () -> None
+        """A link in a heading would be nested in the TOC link, so it's dropped."""
+        opts, _ = cmark.Options().parse_args(['--toc-tag', 'h2'])
+
+        doc = M('''
+            <div id="toc">
+            </div>
+
+            ## One [link](/) <code>x</code>
+            ''')
+        out_file = cStringIO.StringIO()
+        cmark.Render(opts, {}, cStringIO.StringIO(doc), out_file)
+
+        h = out_file.getvalue()
+        self.assert_(
+            '<div class="toclevel1"><a href="#one-link-x">'
+            'One link <code>x</code></a></div>' in h, h)
+        # The heading itself keeps its link
+        self.assert_('<h2>One <a href="/">link</a> <code>x</code></h2>' in h,
+                     h)
+
     def testTocLink(self):
         # type: () -> None
         opts, _ = cmark.Options().parse_args([])
@@ -146,7 +171,11 @@ class RenderTest(unittest.TestCase):
                      out_file,
                      insert_toc=False)
         h = out_file.getvalue()
-        self.assert_('<div id="toc">\n</div>' in h, h)
+        self.assert_(
+            M('''
+            <div id="toc">
+            </div>
+            ''') in h, h)
         self.assert_('<a name=' not in h, h)
 
         # A link in place of the TOC
@@ -158,9 +187,11 @@ class RenderTest(unittest.TestCase):
                      toc_link='a&b.md.html')
         h = out_file.getvalue()
         self.assert_(
-            '<div id="toc">\n<div id="toctitle">'
-            '<a href="a&amp;b.md.html">Table of Contents</a></div>\n</div>'
-            in h, h)
+            M('''
+            <div id="toc">
+            <div id="toctitle"><a href="a&amp;b.md.html">Table of Contents</a></div>
+            </div>
+            ''') in h, h)
         self.assert_('<a name=' not in h, h)
 
     def testNewPrettyHref(self):
@@ -179,71 +210,73 @@ class RenderTest(unittest.TestCase):
         self.assert_('<div class="toclevel1"><a href="#one">' in h, h)
         print(h)
 
-    def testExtractor(self):
+    def testFindHeadings(self):
         # type: () -> None
-        parser = cmark.TocExtractor()
-        parser.feed(_HTML_1)
-        self.assertEqual(5, parser.toc_begin_line)
+        headings, toc_pos, dense_toc_pos = cmark.FindHeadings(_HTML_1)
+        self.assertEqual([5], cmark._LineNumbers(_HTML_1, [toc_pos]))
+        self.assertEqual(-1, dense_toc_pos)
 
-        for heading in parser.headings:
-            print(heading)
-
-        headings = parser.headings
         self.assertEqual(4, len(headings))
+        self.assertEqual([8, 12, 14, 16],
+                         cmark._LineNumbers(_HTML_1,
+                                            [h.start_pos for h in headings]))
 
-        line_num, tag, css_id, html, text = headings[0]
-        self.assertEqual(8, line_num)
-        self.assertEqual('h2', tag)
-        self.assertEqual(None, css_id)
+        h = headings[0]
+        self.assertEqual('h2', h.tag)
+        self.assertEqual(None, h.css_id)
         # nested <a> tags are omitted!
-        self.assertEqual('One link', ''.join(html))
-        self.assertEqual('One link', ''.join(text))
+        self.assertEqual('One link', ''.join(h.html_parts))
+        self.assertEqual('One link', ''.join(h.text_parts))
 
-        line_num, tag, css_id, html, text = headings[1]
-        self.assertEqual(12, line_num)
-        self.assertEqual('h3', tag)
-        self.assertEqual(None, css_id)
-        self.assertEqual('subheading <code>backticks</code>', ''.join(html))
-        self.assertEqual('subheading backticks', ''.join(text))
+        h = headings[1]
+        self.assertEqual('h3', h.tag)
+        self.assertEqual(None, h.css_id)
+        self.assertEqual('subheading <code>backticks</code>',
+                         ''.join(h.html_parts))
+        self.assertEqual('subheading backticks', ''.join(h.text_parts))
 
-        line_num, tag, css_id, html, text = headings[2]
-        self.assertEqual(14, line_num)
-        self.assertEqual('h3', tag)
-        self.assertEqual(None, css_id)
-        self.assertEqual('one &amp; two', ''.join(html))
-        self.assertEqual('one  two', ''.join(text))
+        h = headings[2]
+        self.assertEqual('h3', h.tag)
+        self.assertEqual(None, h.css_id)
+        self.assertEqual('one &amp; two', ''.join(h.html_parts))
+        self.assertEqual('one  two', ''.join(h.text_parts))
 
-        line_num, tag, css_id, html, text = headings[3]
-        self.assertEqual(16, line_num)
-        self.assertEqual('h2', tag)
-        self.assertEqual('explicit', css_id)
-        self.assertEqual('Two', ''.join(html))
-        self.assertEqual('Two', ''.join(text))
+        h = headings[3]
+        self.assertEqual('h2', h.tag)
+        self.assertEqual('explicit', h.css_id)
+        self.assertEqual('Two', ''.join(h.html_parts))
+        self.assertEqual('Two', ''.join(h.text_parts))
 
-    def testExtractorAttrs(self):
+    def testFindHeadingsPositions(self):
+        # type: () -> None
+        """Two headings on one line, and attributes after the tag name."""
+        s = '<h2 class="x">A</h2><h3>B</h3>'
+        headings, _, _ = cmark.FindHeadings(s)
+        self.assertEqual([0, 20], [h.start_pos for h in headings])
+        self.assertEqual([3, 23], [h.name_pos for h in headings])
+
+    def testFindHeadingsAttrs(self):
         # type: () -> None
         """Tags in headings are kept as written, and as str, not unicode."""
-        parser = cmark.TocExtractor()
-        parser.feed(
-            '<h2>Badge <img src="b.svg?x=1&amp;y=2" alt="&lt;b&gt;" /></h2>\n')
+        headings, _, _ = cmark.FindHeadings(
+            '<h2>Badge <img src="b.svg?x=1&amp;y=2" alt="&lt;b&gt;" /></h2>')
 
-        _, _, _, html, _ = parser.headings[0]
-        h = ''.join(html)
+        h = ''.join(headings[0].html_parts)
         self.assertEqual(str, type(h))
-        # HTMLParser also calls handle_endtag() for <img />, hence </img>
         self.assertEqual(
-            'Badge <img src="b.svg?x=1&amp;y=2" alt="&lt;b&gt;" /></img>', h)
+            'Badge <img src="b.svg?x=1&amp;y=2" alt="&lt;b&gt;" />', h)
 
-    def testExtractorDense(self):
+    def testFindHeadingsDense(self):
         # type: () -> None
-        parser = cmark.TocExtractor()
-        parser.feed(_HTML_1.replace('"toc"', '"dense-toc"'))
+        html = _HTML_1.replace('"toc"', '"dense-toc"')
+        headings, toc_pos, dense_toc_pos = cmark.FindHeadings(html)
 
-        self.assertEqual(-1, parser.toc_begin_line)
-        self.assertEqual(5, parser.dense_toc_begin_line)
+        self.assertEqual(-1, toc_pos)
+        self.assertEqual([5], cmark._LineNumbers(html, [dense_toc_pos]))
 
-        insertions = cmark._MakeTocInsertionsDense(parser.headings,
-                                                   parser.dense_toc_begin_line,
+        heading_lines = cmark._LineNumbers(html,
+                                           [h.start_pos for h in headings])
+        insertions = cmark._MakeTocInsertionsDense(headings, heading_lines, 5,
                                                    True)
         pprint(insertions)
 

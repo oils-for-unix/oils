@@ -20,7 +20,6 @@ import cgi
 import cStringIO
 import re
 
-from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
 from doctools import cmark
 from doctools import html_lib
@@ -82,34 +81,12 @@ def SourceCodeOutline(path, lines):
     return outline
 
 
-def _HeadingTagPositions(html_str, h_tags):
-    # type: (str, List[str]) -> List[int]
-    """Where each <h2> to <h4> start tag's name ends, in document order.
-
-    The htm8 lexer finds the tags, so an id can be added right after the name:
-
-      <h2 class="x">  ->  <h2 id="foo" class="x">
-    """
-    positions = []  # type: List[int]
-    lx = htm8.Lexer(html_str)
-    while True:
-        tok_id, end_pos = lx.Read()
-        if tok_id == h8_id.EndOfStream:
-            break
-        if tok_id == h8_id.Invalid:
-            raise htm8.LexError('DocumentOutline() got invalid token',
-                                html_str, end_pos)
-        if tok_id == h8_id.StartTag and lx.CanonicalTagName() in h_tags:
-            positions.append(lx.TagNamePos())
-    return positions
-
-
 def DocumentOutline(html_str):
     # type: (str) -> Tuple[str, List[Tuple[int, str, str]]]
     """Give h2 to h4 an id, and return the outline that links to them.
 
-    The headings and their text are found by cmark.TocExtractor, and the ids
-    are made by html_lib.PrettyHref(), like the TOC of the docs on oils.pub.
+    The headings and their text are found by cmark.FindHeadings(), and the
+    ids are made by html_lib.PrettyHref(), like the TOC of the docs on oils.pub.
     So #frag_ids work the same way there, here, and on Github.  Example:
 
       <h2>The <code>echo</code> builtin</h2>
@@ -123,35 +100,29 @@ def DocumentOutline(html_str):
     The label keeps tags like <code>, but drops <a>, since links can't be
     nested.  A heading that already has an id keeps it.
     """
-    parser = cmark.TocExtractor()
-    parser.feed(html_str)
-    positions = _HeadingTagPositions(html_str, parser.h_tags)
-    if len(positions) != len(parser.headings):
-        raise RuntimeError('Found %d heading tags, but TocExtractor found %d' %
-                           (len(positions), len(parser.headings)))
+    headings, _, _ = cmark.FindHeadings(html_str)
 
     f = cStringIO.StringIO()
     out = htm8.Output(html_str, f)
     outline = []  # type: List[Tuple[int, str, str]]
     seen = set()  # type: Set[str]
-    for pos, (_, tag, css_id, html_parts,
-              text_parts) in zip(positions, parser.headings):
-        if css_id:
-            frag_id = css_id
+    for h in headings:
+        if h.css_id:
+            frag_id = h.css_id
         else:
-            # A heading that appears twice gets #foo and #foo-2
-            pretty = html_lib.PrettyHref(''.join(text_parts))
+            pretty = html_lib.PrettyHref(''.join(h.text_parts))
             frag_id = pretty
+            # A heading that appears twice gets #foo and #foo-2
             i = 2
             while frag_id in seen:
                 frag_id = '%s-%d' % (pretty, i)
                 i += 1
-            out.PrintUntil(pos)
+            out.PrintUntil(h.name_pos)
             out.Print(' id="%s"' % cgi.escape(frag_id, True))
         seen.add(frag_id)
 
-        indent = int(tag[1]) - 2  # h2 -> 0
-        outline.append((indent, ''.join(html_parts), frag_id))
+        indent = int(h.tag[1]) - 2  # h2 -> 0
+        outline.append((indent, ''.join(h.html_parts), frag_id))
 
     out.PrintTheRest()
     return f.getvalue(), outline

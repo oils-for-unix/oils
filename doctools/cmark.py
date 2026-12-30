@@ -11,11 +11,6 @@ I started from cmark-0.28.3/wrappers/wrapper.py.
 """
 from __future__ import print_function
 
-try:
-    from HTMLParser import HTMLParser
-except ImportError:
-    # python3
-    from html.parser import HTMLParser  # type: ignore
 import cgi
 import json
 import optparse
@@ -24,11 +19,12 @@ import pprint
 import subprocess
 import sys
 
+from _devbuild.gen.htm8_asdl import h8_id, h8_id_t
+from data_lang import htm8
 from doctools import html_lib
 from doctools import doc_html  # templates
 from doctools import oils_doc
 from doctools import ul_table
-from data_lang import htm8
 
 if sys.version_info.major == 2:
     from typing import Any, List, Dict, Tuple, Union, Optional, IO
@@ -70,115 +66,120 @@ def cmark_bin(md):
     return stdout
 
 
-class TocExtractor(HTMLParser):
-    """Extract Table of Contents
+# make targets for these, regardless of whether the TOC links to them.
+H_TAGS = ['h2', 'h3', 'h4']
 
-    When we hit h_tags (h2, h3, h4, etc.), append to self.headings, recording
-    the line number.
 
-    Later, we insert two things:
-    - <a name=""> before each heading (may be obsolete, <h2 id=""> is OK)
-    - The TOC after <div id="toc">
+class Heading(object):
+    """An h2, h3, or h4 found by FindHeadings()."""
+
+    def __init__(self, tag, css_id, start_pos, name_pos):
+        # type: (str, Optional[str], int, int) -> None
+        self.tag = tag
+        self.css_id = css_id  # <h2 id="foo">, or None
+        # Offset of the < in <h2
+        self.start_pos = start_pos
+        # Offset just past the tag name h2, i.e. the space or > after it.  We
+        # can insert attributes like id="foo" there.
+        self.name_pos = name_pos
+
+        # The label is like innerHTML.  There can be <code> annotations and so
+        # forth.  The text is for html_lib.PrettyHref().
+        self.html_parts = []  # type: List[str]
+        self.text_parts = []  # type: List[str]
+
+
+def _IsDivWithId(tok_id, lx, attr_lx, end_pos, css_id):
+    # type: (h8_id_t, htm8.Lexer, htm8.AttrLexer, int, str) -> bool
+    """Is the tag exactly <div id="css_id">, with no other attributes?"""
+    if lx.CanonicalTagName() != 'div':
+        return False
+    attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
+    return htm8.AllAttrsRaw(attr_lx) == [('id', css_id)]
+
+
+def FindHeadings(html_str):
+    # type: (str) -> Tuple[List[Heading], int, int]
+    """Find h2 to h4, and where the TOC goes.
+
+    Returns (headings, toc_pos, dense_toc_pos), where toc_pos is where
+    <div id="toc"> starts, or -1.  Likewise for <div id="dense-toc">.
+
+    The label of a heading drops <a> tags, since links can't be nested.
+
+    The old TocExtractor used the stdlib HTMLParser, and this matches it, so
+    #frag-ids don't change:
+
+    - Entities like &amp; are in the label, but not the text
+    - Char refs like &#39; and comments are dropped from both
+    - Values like id="a&amp;b" aren't unescaped
     """
+    headings = []  # type: List[Heading]
+    toc_pos = -1
+    dense_toc_pos = -1
 
-    def __init__(self):
-        # type: () -> None
-        HTMLParser.__init__(self)
+    lx = htm8.Lexer(html_str)
+    attr_lx = htm8.AttrLexer(html_str)
+    cur = None  # type: Optional[Heading]  # the heading we're inside
 
-        # make targets for these, regardless of whether the TOC links to them.
-        self.h_tags = ['h2', 'h3', 'h4']
-        self.indent = 0
+    pos = 0
+    while True:
+        tok_id, end_pos = lx.Read()
+        if tok_id == h8_id.EndOfStream:
+            break
+        if tok_id == h8_id.Invalid:
+            raise htm8.LexError('FindHeadings() got invalid token', html_str,
+                                end_pos)
 
-        # The TOC will be inserted after this.
-        self.toc_begin_line = -1
-        self.dense_toc_begin_line = -1
+        if tok_id in (h8_id.StartTag, h8_id.StartEndTag):
+            tag = lx.CanonicalTagName()
+            if _IsDivWithId(tok_id, lx, attr_lx, end_pos, 'toc'):
+                toc_pos = pos
+            elif _IsDivWithId(tok_id, lx, attr_lx, end_pos, 'dense-toc'):
+                dense_toc_pos = pos
 
-        self.capturing = False
+            # Drop <a>, since the label goes inside <a href="#frag"> in the
+            # TOC, and links can't be nested.  Its text is kept.
+            if cur and tag != 'a':
+                cur.html_parts.append(html_str[pos:end_pos])
 
-        # Flat list of (line_num, tag, id, HTML)?
-        # HTML is like innerHTML.  There can be <code> annotations and so forth.
-        # id is optional -- it can be used for generating headings.
-        self.headings = []
+            if tag in H_TAGS:
+                attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
+                css_id = htm8.GetAttrRaw(attr_lx, 'id')
+                cur = Heading(tag, css_id, pos, lx.TagNamePos())
+                headings.append(cur)
 
-    def handle_starttag(self, tag, attrs):
-        # type: (str, List[Tuple[str, str]]) -> None
-        if tag == 'div':
-            if attrs == [('id', 'toc')]:
-                log('%s> %s %s', self.indent * '  ', tag, attrs)
-                self.indent += 1
-                self.toc_begin_line, _ = self.getpos()
-            elif attrs == [('id', 'dense-toc')]:
-                self.indent += 1
-                self.dense_toc_begin_line, _ = self.getpos()
+        elif tok_id == h8_id.EndTag:
+            tag = lx.CanonicalTagName()
+            if tag in H_TAGS:
+                cur = None
+            if cur and tag != 'a':  # drop </a>, as above
+                cur.html_parts.append(html_str[pos:end_pos])
 
-        # Can't have nested <a> tags
-        if self.capturing and tag != 'a':
-            # The tag as written, like <img src="b.svg?x=1&amp;y=2">.  Rebuilding
-            # it from attrs would unescape the values, and Python 2 gives unicode
-            # for values with entities.
-            self._AppendHtml(self.get_starttag_text())
+        elif cur:
+            if tok_id == h8_id.CharEntity:
+                cur.html_parts.append(html_str[pos:end_pos])
+            elif tok_id in (h8_id.RawData, h8_id.BadAmpersand,
+                            h8_id.BadGreaterThan, h8_id.BadLessThan):
+                cur.html_parts.append(html_str[pos:end_pos])
+                cur.text_parts.append(html_str[pos:end_pos])
 
-        if tag in self.h_tags:
-            log('%s> %s %s', self.indent * '  ', tag, attrs)
-            self.indent += 1
-            line_num, _ = self.getpos()
+        pos = end_pos
 
-            css_id = None
-            for k, v in attrs:
-                if k == 'id':
-                    css_id = v
-                    break
-            self.headings.append((line_num, tag, css_id, [], []))
-            self.capturing = True  # record the text inside <h2></h2> etc.
+    return headings, toc_pos, dense_toc_pos
 
-    def handle_endtag(self, tag):
-        # type: (str) -> None
-        # Debug print
-        if tag == 'div':
-            self.indent -= 1
-            log('%s< %s', self.indent * '  ', tag)
 
-        if tag in self.h_tags:
-            self.indent -= 1
-            log('%s< %s', self.indent * '  ', tag)
-            self.capturing = False
-
-        # Can't have nested <a> tags
-        if self.capturing and tag != 'a':
-            self._AppendHtml('</%s>' % tag)
-
-    def handle_entityref(self, data):
-        # type: (str) -> None
-        """
-        From Python docs:
-        This method is called to process a named character reference of the form
-        &name; (e.g. &gt;), where name is a general entity reference (e.g. 'gt').
-        """
-        # BUG FIX: For when we have say &quot; or &lt; in subheadings
-        if self.capturing:
-            self._AppendHtml('&%s;' % data)
-
-    def handle_data(self, data):
-        # type: (str) -> None
-        # Debug print
-        if self.indent > 0:
-            log('%s| %r', self.indent * '  ', data)
-
-        if self.capturing:
-            self._AppendHtml(data)
-            self._AppendText(data)
-
-    def _AppendText(self, text):
-        # type: (str) -> None
-        """Accumulate text of the last heading."""
-        _, _, _, _, text_parts = self.headings[-1]
-        text_parts.append(text)
-
-    def _AppendHtml(self, html):
-        # type: (str) -> None
-        """Accumulate HTML of the last heading."""
-        _, _, _, html_parts, _ = self.headings[-1]
-        html_parts.append(html)
+def _LineNumbers(s, positions):
+    # type: (str, List[int]) -> List[int]
+    """1-based line numbers of sorted positions in s, for _ApplyInsertions()"""
+    result = []  # type: List[int]
+    line_num = 1
+    prev = 0
+    for pos in positions:
+        line_num += s.count('\n', prev, pos)
+        prev = pos
+        result.append(line_num)
+    return result
 
 
 TAG_TO_CSS = {'h2': 'toclevel1', 'h3': 'toclevel2', 'h4': 'toclevel3'}
@@ -192,8 +193,9 @@ ANCHOR_FMT = '<a name="%s"></a>\n'
 def _MakeTocInsertions(
         opts,  # type: Any
         toc_tags,  # type: Union[List[str], Tuple[str, str]]
-        headings,  # type: List[Tuple[int, str, None, List[str], List[str]]]
-        toc_pos,  # type: int
+        headings,  # type: List[Heading]
+        heading_lines,  # type: List[int]
+        toc_line_num,  # type: int
         preserve_anchor_case,  # type: bool
 ):
     # type: (...) -> List[Tuple[int, str]]
@@ -215,8 +217,8 @@ def _MakeTocInsertions(
     insertions = []
 
     i = 0
-    for line_num, tag, css_id, html_parts, text_parts in headings:
-        css_class = TAG_TO_CSS[tag]
+    for h, line_num in zip(headings, heading_lines):
+        css_class = TAG_TO_CSS[h.tag]
 
         # Add BOTH href, for stability.
         numeric_href = 'toc_%d' % i
@@ -225,25 +227,25 @@ def _MakeTocInsertions(
         # I used this in the blog a few times.
 
         pretty_href = html_lib.PrettyHref(
-            ''.join(text_parts), preserve_anchor_case=preserve_anchor_case)
+            ''.join(h.text_parts), preserve_anchor_case=preserve_anchor_case)
 
-        if css_id:  # A FEW OLD BLOG POSTS USE an explicit CSS ID
-            toc_href = css_id
+        if h.css_id:  # A FEW OLD BLOG POSTS USE an explicit CSS ID
+            toc_href = h.css_id
         else:
             # Always use the pretty version now.  The old numeric version is still a
             # target, but not in the TOC.
             toc_href = pretty_href
 
         line = '  <div class="%s"><a href="#%s">%s</a></div>\n' % (
-            css_class, toc_href, ''.join(html_parts))
-        if tag in toc_tags:
+            css_class, toc_href, ''.join(h.html_parts))
+        if h.tag in toc_tags:
             toc_lines.append(line)
 
         targets = []
         if opts.toc_pretty_href:  # NEW WAY
             targets.append(ANCHOR_FMT % pretty_href)
-        elif css_id:  # Old blog explicit
-            targets.append(ANCHOR_FMT % css_id)
+        elif h.css_id:  # Old blog explicit
+            targets.append(ANCHOR_FMT % h.css_id)
             targets.append(ANCHOR_FMT % numeric_href)
         else:  # Old blog implicit
             targets.append(ANCHOR_FMT % pretty_href)  # Include the NEW WAY too
@@ -254,15 +256,16 @@ def _MakeTocInsertions(
         i += 1
 
     # +1 to insert AFTER the <div>
-    toc_insert = (toc_pos + 1, ''.join(toc_lines))
+    toc_insert = (toc_line_num + 1, ''.join(toc_lines))
     insertions.insert(0, toc_insert)  # The first insertion is TOC
 
     return insertions
 
 
 def _MakeTocInsertionsDense(
-        headings,  # type: List[Tuple[int, str, Optional[str], List[str], List[str]]]
-        toc_pos,  # type: int
+        headings,  # type: List[Heading]
+        heading_lines,  # type: List[int]
+        toc_line_num,  # type: int
         preserve_anchor_case,  # type: bool
 ):
     # type: (...) -> List[Tuple[int, str]]
@@ -300,32 +303,32 @@ def _MakeTocInsertionsDense(
 
     insertions = []
 
-    for line_num, tag, css_id, html_parts, text_parts in headings:
+    for h, line_num in zip(headings, heading_lines):
 
         pretty_href = html_lib.PrettyHref(
-            ''.join(text_parts), preserve_anchor_case=preserve_anchor_case)
+            ''.join(h.text_parts), preserve_anchor_case=preserve_anchor_case)
 
-        if css_id:  # doc/ref can use <h3 id="explicit"></h3>
-            toc_href = css_id
+        if h.css_id:  # doc/ref can use <h3 id="explicit"></h3>
+            toc_href = h.css_id
         else:
             # Always use the pretty version now.  The old numeric version is still a
             # target, but not in the TOC.
             toc_href = pretty_href
 
-        anchor_html = ''.join(html_parts)
+        anchor_html = ''.join(h.html_parts)
 
         # Create a two level tree
-        if tag == 'h2':
+        if h.tag == 'h2':
             current_h2 = (anchor_html, toc_href, [])
             heading_tree.append(current_h2)
-        elif tag == 'h3':
+        elif h.tag == 'h3':
             assert current_h2 is not None, "h3 shouldn't come before any h2"
             current_h2[2].append((anchor_html, toc_href))
 
         # Insert the target <a name="">
         insertions.append((line_num, ANCHOR_FMT % pretty_href))
 
-        #print('%d %s %s %s %s' % (line_num, tag, css_id, html_parts, text_parts))
+        #print('%d %s %s %s %s' % (line_num, h.tag, h.css_id, h.html_parts, h.text_parts))
 
     if 1:
         log('Heading Tree:')
@@ -352,13 +355,13 @@ def _MakeTocInsertionsDense(
         log('')
 
     # +1 to insert AFTER the <div>
-    toc_insert = (toc_pos + 1, ''.join(toc_lines))
+    toc_insert = (toc_line_num + 1, ''.join(toc_lines))
     insertions.insert(0, toc_insert)  # The first insertion is TOC
 
     return insertions
 
 
-def _MakeTocLink(toc_link, toc_pos):
+def _MakeTocLink(toc_link, toc_line_num):
     # type: (Optional[str], int) -> List[Tuple[int, str]]
     """Instead of a TOC, a link to a page that has one, or nothing."""
     if toc_link is None:
@@ -366,7 +369,7 @@ def _MakeTocLink(toc_link, toc_pos):
     href = cgi.escape(toc_link, True)
     link = ('<div id="toctitle"><a href="%s">Table of Contents</a></div>\n' %
             href)
-    return [(toc_pos + 1, link)]
+    return [(toc_line_num + 1, link)]
 
 
 def _ApplyInsertions(lines, insertions, out_file):
@@ -449,30 +452,34 @@ def Render(
     else:
         toc_tags = ('h3', 'h4')
 
-    parser = TocExtractor()
-    parser.feed(html)
+    headings, toc_pos, dense_toc_pos = FindHeadings(html)
 
     log('')
     log('*** HTML headings:')
-    for heading in parser.headings:
-        log(heading)
+    for h in headings:
+        log('%s %s %r', h.tag, h.css_id, ''.join(h.html_parts))
 
     preserve_anchor_case = bool(meta.get('preserve_anchor_case', ''))
 
-    if parser.toc_begin_line != -1:
+    # The insertions are line-based for now
+    heading_lines = _LineNumbers(html, [h.start_pos for h in headings])
+
+    if toc_pos != -1:
+        toc_line_num = _LineNumbers(html, [toc_pos])[0]
         if insert_toc:
-            insertions = _MakeTocInsertions(opts, toc_tags, parser.headings,
-                                            parser.toc_begin_line,
+            insertions = _MakeTocInsertions(opts, toc_tags, headings,
+                                            heading_lines, toc_line_num,
                                             preserve_anchor_case)
         else:
-            insertions = _MakeTocLink(toc_link, parser.toc_begin_line)
-    elif parser.dense_toc_begin_line != -1:
+            insertions = _MakeTocLink(toc_link, toc_line_num)
+    elif dense_toc_pos != -1:
+        toc_line_num = _LineNumbers(html, [dense_toc_pos])[0]
         if insert_toc:
-            insertions = _MakeTocInsertionsDense(parser.headings,
-                                                 parser.dense_toc_begin_line,
+            insertions = _MakeTocInsertionsDense(headings, heading_lines,
+                                                 toc_line_num,
                                                  preserve_anchor_case)
         else:
-            insertions = _MakeTocLink(toc_link, parser.dense_toc_begin_line)
+            insertions = _MakeTocLink(toc_link, toc_line_num)
     else:  # No TOC div
         insertions = []
 

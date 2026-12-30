@@ -384,7 +384,7 @@ class LexerTest(unittest.TestCase):
 
     # IndexLinker in devtools/make_help.py
     #  <pre> sections in doc/html_help.py
-    # TocExtractor in devtools/cmark.py
+    # FindHeadings() in doctools/cmark.py
 
     def testPstrip(self):
         # type: () -> None
