@@ -26,6 +26,7 @@ from test import wild_report
 from vendor import jsontemplate
 
 T = jsontemplate.Template  # type: Any
+MakeTemplateGroup = jsontemplate.MakeTemplateGroup  # type: Any
 
 # CSS class .line has white-space: pre
 
@@ -194,6 +195,9 @@ PAGE_T = T("""\
     {.repeated section css_urls}
     <link rel="stylesheet" type="text/css" href="{@|html-attr-value}" />
     {.end}
+    {.repeated section js_urls}
+    <script type="text/javascript" src="{@|html-attr-value}"></script>
+    {.end}
   </head>
   <body>
     {.section is_markdown}
@@ -308,10 +312,33 @@ FILE_BODY_T = T("""\
 """,
                 default_formatter='html')
 
-# A dir lists its dirs and files, each with its significant lines, and shows
-# its README
+# A dir has 2 pages, and VIEW_SWITCH_T links them:
+#
+#   index.html             Compact: dirs and files with their significant
+#                          lines, then the README
+#   _index_details.html    Details: tables you can sort, and no README
+#
+# The current view is bold text; the other is a link.
+VIEW_SWITCH_T = T("""\
+<div class="view-switch">
+  {.section compact_url}
+  <a href="{@|html-attr-value}">Compact</a>
+  {.or}
+  <span class="current">Compact</span>
+  {.end}
+  |
+  {.section details_url}
+  <a href="{@|html-attr-value}">Details</a>
+  {.or}
+  <span class="current">Details</span>
+  {.end}
+</div>
+""",
+                  default_formatter='html')
+
 DIR_BODY_T = T("""\
 <div class="dir-page">
+{.template VIEW_SWITCH}
 {.section dirs}
 <h1>Dirs</h1>
 <div class="listing">
@@ -330,12 +357,12 @@ DIR_BODY_T = T("""\
   {.repeated section @}
   <div class="entry">
     <span class="count">{num_sig_lines}</span>
-    {# A raw file has no page, so its name isn't a link}
-    {.section raw}
+    {# A big raw file has no page, so its name isn't a link}
+    {.section url}
+    <a href="{@|html-attr-value}">{name}</a>
+    {.or}
     <span class="name">{name}</span>
     <a class="raw-link" href="{name|html-attr-value}">raw</a>
-    {.or}
-    <a href="{name|html-attr-value}.html">{name}</a>
     {.end}
   </div>
   {.end}
@@ -366,8 +393,92 @@ IMAGE_BODY_T = T("""\
 """,
                  default_formatter='html')
 
+# Sorted with web/table/table-sort.js, by clicking a heading.  The sort order
+# is in the URL, like #t:files=1d.  Dir links stay in this view.
+DETAILS_BODY_T = T("""\
+<div class="dir-page">
+{.template VIEW_SWITCH}
+<div id="status"></div>  {# errors from table-sort.js}
+<div class="dir-details">
+{.section dirs}
+<section>
+<h1>Dirs</h1>
+<table id="dirs" class="listing-table">
+  <colgroup>  {# for table-sort.js}
+    <col type="number">
+    <col type="number">
+    <col type="case-insensitive">
+  </colgroup>
+  <thead>
+    <tr> <th class="count">Sig Lines</th> <th class="count">Bytes</th> <th>Name</th> </tr>
+  </thead>
+  <tbody>
+  {.repeated section @}
+  <tr>
+    <td class="count">{num_sig_lines}</td>
+    <td class="count">{num_bytes}</td>
+    <td><a href="{name|html-attr-value}/_index_details.html">{name}/</a></td>
+  </tr>
+  {.end}
+  </tbody>
+</table>
+</section>
+{.end}
+
+{.section files}
+<section>
+<h1>Files</h1>
+<table id="files" class="listing-table">
+  <colgroup>  {# for table-sort.js}
+    <col type="number">
+    <col type="number">
+    <col type="case-insensitive">
+  </colgroup>
+  <thead>
+    <tr> <th class="count">Sig Lines</th> <th class="count">Bytes</th> <th>Name</th> </tr>
+  </thead>
+  <tbody>
+  {.repeated section @}
+  <tr>
+    <td class="count">{num_sig_lines}</td>
+    <td class="count">{num_bytes}</td>
+    <td>
+      {.section url}
+      <a href="{@|html-attr-value}">{name}</a>
+      {.or}
+      <span class="name">{name}</span>
+      <a class="raw-link" href="{name|html-attr-value}">raw</a>
+      {.end}
+    </td>
+  </tr>
+  {.end}
+  </tbody>
+</table>
+</section>
+{.end}
+</div>
+</div>
+""",
+                     default_formatter='html')
+
 FILE_GROUP = {'BODY': FILE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
-DIR_GROUP = {'BODY': DIR_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
+DIR_GROUP = {
+    'BODY': DIR_BODY_T,
+    'NAV': wild_report.NAV_TEMPLATE,
+    'VIEW_SWITCH': VIEW_SWITCH_T
+}
+DETAILS_GROUP = {
+    'BODY': DETAILS_BODY_T,
+    'NAV': wild_report.NAV_TEMPLATE,
+    'VIEW_SWITCH': VIEW_SWITCH_T
+}
+# expand(group=...) only applies to PAGE_T, so the bodies need this to find
+# {.template VIEW_SWITCH}
+MakeTemplateGroup({
+    'DIR_BODY': DIR_BODY_T,
+    'DETAILS_BODY': DETAILS_BODY_T,
+    'VIEW_SWITCH': VIEW_SWITCH_T
+})
 IMAGE_GROUP = {'BODY': IMAGE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 
 
@@ -394,16 +505,23 @@ def _TopBarLinks(opts, relative_url_prefix, rel_path=None):
     return links
 
 
+def _WebUrls(opts, relative_url_prefix, names):
+    # type: (Any, str, List[str]) -> List[str]
+    """URLs of CSS or JS files in --web-prefix"""
+    return [
+        '%s%s/%s' % (relative_url_prefix, opts.web_prefix, name)
+        for name in names
+    ]
+
+
 def _PageData(opts, title, rel_path, relative_url_prefix, css_names, is_file):
     # type: (Any, str, str, str, List[str], bool) -> Dict[str, Any]
     """Data for PAGE_T, which file and dir pages share."""
     return {
         'title':
         title,
-        'css_urls': [
-            '%s%s/%s' % (relative_url_prefix, opts.web_prefix, name)
-            for name in css_names
-        ],
+        'css_urls': _WebUrls(opts, relative_url_prefix, css_names),
+        'js_urls': [],
         # A file's last part isn't a link
         'nav':
         wild_report.MakeNav(rel_path,
@@ -429,7 +547,7 @@ def _WriteFilePage(rel_path, html_frag, summary, root_node, opts, out_f):
     rendered = ''
     if is_markdown:
         css_names.append('src-tree-md.css')
-        # Links in the doc need the whole tree, e.g. to know if a file is raw
+        # Links in the doc need the whole tree, to know where each link goes
         rendered, headings = src_tree_md.Render(
             rel_path,
             root_node,
@@ -483,21 +601,29 @@ def WriteFilePages(in_f, out_dir, root_node, opts, counts_f=sys.stdout):
         attrs = FileAttrs(root_node, rel_path)
         if attrs is None:
             raise RuntimeError('%r has no row in plan.tsv' % rel_path)
-        if attrs['raw']:
-            out_path = os.path.join(out_dir, rel_path)
-            _MakeParentDir(out_path)
-            shutil.copyfile(rel_path, out_path)
-
-            file_size = os.path.getsize(rel_path)
-            log('Copied %s -> %s, %.1f KB', rel_path, out_path,
-                float(file_size) / 1000)
-        else:
+        action = attrs['action']
+        if action == 'highlight':
             html_out = os.path.join(out_dir, rel_path + '.html')
             _MakeParentDir(html_out)
             with open(html_out, 'w') as out_f:
                 _WriteFilePage(rel_path, html_frag, summary, root_node, opts,
                                out_f)
             i += 1
+        elif action == 'index-html':
+            html_out = os.path.join(out_dir, rel_path + '.html')
+            _MakeParentDir(html_out)
+            shutil.copyfile(rel_path, html_out)
+            i += 1
+        elif action in ('other-html', 'big'):
+            out_path = os.path.join(out_dir, rel_path)
+            _MakeParentDir(out_path)
+            shutil.copyfile(rel_path, out_path)
+            if action == 'big':
+                log('Copied %s -> %s, %.1f KB', rel_path, out_path,
+                    float(attrs['num_bytes']) / 1000)
+        else:
+            # Images go to WriteImagePages()
+            raise RuntimeError('%r: unexpected action %r' % (rel_path, action))
 
         # AddCounts() reads this, so WriteDirPages() can show line counts
         row = [
@@ -552,6 +678,7 @@ class DirNode:
         # Totals for the whole subtree, from SumLines()
         self.num_lines = 0
         self.num_sig_lines = 0
+        self.num_bytes = 0
 
 
 def DebugPrint(node, indent=0):
@@ -602,36 +729,73 @@ def FileAttrs(root_node, rel_path):
 
 
 # Source files bigger than this are copied, not highlighted, so the HTML
-# isn't huge.  We decide before highlighting, so every page can be written
-# with the whole tree: a Markdown page links to a raw file differently.
-MAX_RENDER_BYTES = 200 * 1000
+# isn't huge.
+MAX_SOURCE_BYTES = 200 * 1000
 
-# Images are never raw: each one gets a page that shows it.  src-tree.sh
-# classify sends the same extensions to WriteImagePages().
+# src-tree.sh classify sends the same extensions to WriteImagePages()
 IMAGE_EXTS = ('.png', '.jpg', '.jpeg')
+
+HTML_EXTS = ('.html', '.htm')
 
 
 def IsImage(path):
     # type: (str) -> bool
     return path.lower().endswith(IMAGE_EXTS)
 
+
+def IsHtml(path):
+    # type: (str) -> bool
+    return path.lower().endswith(HTML_EXTS)
+
 # plan.tsv: what we do with each file, decided before highlighting, from its
 # metadata.  Written by WritePlanTsv() and read by MakePlanTree().
-PLAN_TSV_HEADER = ['path', 'raw']
+PLAN_TSV_HEADER = ['path', 'size', 'action']
 
 # counts.tsv: what micro_syntax measured in each file.  Written by
 # WriteFilePages() and read by AddCounts().
 COUNTS_TSV_HEADER = ['path', 'num_lines', 'num_sig_lines']
 
 
+# What we do with each file.  The first rule that matches wins:
+#
+#   rule                action      we write                   links go to
+#   index.html          index-html  a copy at index.html.html  X.html
+#   *.html *.htm        other-html  a copy at X                X
+#   *.png *.jpg *.jpeg  image       a copy at X, a page X.html X.html
+#   > MAX_SOURCE_BYTES  big         a copy at X                X (raw link)
+#   otherwise           highlight   a page X.html              X.html
+#
+# HTML is copied as it is, so you browse it like any other web page, without
+# our top bar.  But the dir listing is index.html, so an index.html file is
+# copied to index.html.html, like the page of any other file.
+#
+# "links go to" is src_tree_md.PAGE_SUFFIX.  We decide before highlighting,
+# so every page can be written with the whole tree.
+
+
+def PlanAction(path, num_bytes):
+    # type: (str, int) -> str
+    """The action for a file, from the table above."""
+    if os.path.basename(path) == 'index.html':
+        return 'index-html'
+    if IsHtml(path):
+        return 'other-html'
+    if IsImage(path):
+        return 'image'
+    if num_bytes > MAX_SOURCE_BYTES:
+        return 'big'
+    return 'highlight'
+
+
 def WritePlanTsv(in_f, out_f):
     # type: (IO[str], IO[str]) -> None
-    """Read a manifest of paths, and write plan.tsv: is each file raw?"""
+    """Read a manifest of paths, and write plan.tsv: the action for each."""
     print('\t'.join(PLAN_TSV_HEADER), file=out_f)
     for line in in_f:
         path = line.rstrip('\n')
-        raw = not IsImage(path) and os.path.getsize(path) > MAX_RENDER_BYTES
-        print('\t'.join([path, '1' if raw else '0']), file=out_f)
+        num_bytes = os.path.getsize(path)
+        row = [path, str(num_bytes), PlanAction(path, num_bytes)]
+        print('\t'.join(row), file=out_f)
 
 
 def _ReadTsv(in_f, header):
@@ -652,12 +816,15 @@ def MakePlanTree(in_f, root_node):
     # type: (IO[str], DirNode) -> int
     """Read plan.tsv into a tree of DirNode, and return the number of files.
 
-    Each file's attrs are like {'raw': False}.  Dirs that have no files aren't
-    in the tree.
+    Each file's attrs are like {'action': 'highlight', 'num_bytes': 123}.
+    Dirs that have no files aren't in the tree.
     """
     n = 0
-    for path, raw in _ReadTsv(in_f, PLAN_TSV_HEADER):
-        UpdateNodes(root_node, path.split('/'), {'raw': raw == '1'})
+    for path, size, action in _ReadTsv(in_f, PLAN_TSV_HEADER):
+        UpdateNodes(root_node, path.split('/'), {
+            'action': action,
+            'num_bytes': int(size)
+        })
         n += 1
     return n
 
@@ -666,8 +833,8 @@ def AddCounts(in_f, root_node):
     # type: (IO[str], DirNode) -> int
     """Add counts.tsv to the attrs of the files in the tree, after MakePlanTree().
 
-    Returns the number of rows.  Each file's attrs then look like {'raw': False,
-    'num_lines': 345, 'num_sig_lines': 200}.
+    Returns the number of rows.  Each file's attrs then look like {'action':
+    'highlight', 'num_bytes': 123, 'num_lines': 345, 'num_sig_lines': 200}.
     """
     n = 0
     for path, num_lines, num_sig_lines in _ReadTsv(in_f, COUNTS_TSV_HEADER):
@@ -684,15 +851,18 @@ def AddCounts(in_f, root_node):
 
 def SumLines(node):
     # type: (DirNode) -> None
-    """Set the line totals of each dir in the tree, after AddCounts()."""
+    """Set the line and byte totals of each dir in the tree, after
+    AddCounts()."""
     for attrs in node.files.itervalues():
         node.num_lines += attrs['num_lines']
         node.num_sig_lines += attrs['num_sig_lines']
+        node.num_bytes += attrs['num_bytes']
 
     for child in node.dirs.itervalues():
         SumLines(child)
         node.num_lines += child.num_lines
         node.num_sig_lines += child.num_sig_lines
+        node.num_bytes += child.num_bytes
 
 
 def ReadmeName(node):
@@ -700,7 +870,7 @@ def ReadmeName(node):
     """README.md, README.txt, or README, if the dir has one."""
     for name in ['README.md', 'README.txt', 'README']:
         attrs = node.files.get(name)
-        if attrs is not None and not attrs['raw']:
+        if attrs is not None and attrs['action'] == 'highlight':
             return name
     return None
 
@@ -752,11 +922,18 @@ def WriteDirPages(node,
     for name in sorted(node.files):
         attrs = node.files[name]
 
+        # The name links to the file's page.  A big file, e.g. match.re2c.h
+        # or syntax_asdl.py, has no page, so there's a raw link instead.
+        action = attrs['action']
+        if action == 'big':
+            url = None  # type: Optional[str]
+        else:
+            url = name + src_tree_md.PAGE_SUFFIX[action]
         files.append({
             'name': name,
-            # Big files are raw, e.g. match.re2c.h and syntax_asdl.py
-            'raw': attrs['raw'],
+            'url': url,
             'num_sig_lines': _Count(attrs['num_sig_lines']),
+            'num_bytes': _Count(attrs['num_bytes']),
         })
 
     dirs = []
@@ -765,12 +942,14 @@ def WriteDirPages(node,
         dirs.append({
             'name': name,
             'num_sig_lines': _Count(child.num_sig_lines),
+            'num_bytes': _Count(child.num_bytes),
         })
 
     css_names = ['base.css', 'src-tree.css']
     if ReadmeName(node) is not None:
         css_names.append('src-tree-md.css')
 
+    # Compact: index.html
     data = _PageData(opts, '%s - Listing' % rel_path, rel_path,
                      relative_url_prefix, css_names, False)
     data.update({
@@ -778,11 +957,26 @@ def WriteDirPages(node,
         'files': files,
         'sloc': _Count(node.num_sig_lines),
         'readme': ReadmeData(node, rel_path, root_node, opts),
+        'compact_url': None,
+        'details_url': '_index_details.html',
     })
-
-    path = os.path.join(out_dir, 'index.html')
-    with open(path, 'w') as f:
+    with open(os.path.join(out_dir, 'index.html'), 'w') as f:
         f.write(PAGE_T.expand(data, group=DIR_GROUP))
+
+    # Details: _index_details.html, which has no README
+    data = _PageData(opts, '%s - Details' % rel_path, rel_path,
+                     relative_url_prefix, ['base.css', 'src-tree.css'], False)
+    data.update({
+        'dirs': dirs,
+        'files': files,
+        'sloc': _Count(node.num_sig_lines),
+        'js_urls': _WebUrls(opts, relative_url_prefix,
+                            ['ajax.js', 'table/table-sort.js', 'src-tree.js']),
+        'compact_url': 'index.html',
+        'details_url': None,
+    })
+    with open(os.path.join(out_dir, '_index_details.html'), 'w') as f:
+        f.write(PAGE_T.expand(data, group=DETAILS_GROUP))
 
     # Recursive
     for name, child in node.dirs.iteritems():
@@ -910,7 +1104,7 @@ def main(argv):
             num_files = MakePlanTree(f, root_node)
         with open(counts_tsv) as f:
             num_counted = AddCounts(f, root_node)
-        # micro_syntax counts every file, even raw ones
+        # micro_syntax counts every file, even big ones
         if num_counted != num_files:
             raise RuntimeError('plan.tsv has %d files, but counts.tsv has %d' %
                                (num_files, num_counted))

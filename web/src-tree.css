@@ -41,7 +41,8 @@
  *             table.outline-table   for code; Markdown has a list instead
  *
  * Dir pages have .dir-page instead of .file-body.  It has the .listing of dirs
- * and files, then #readme (DIR_BODY_T).
+ * and files, then #readme (DIR_BODY_T).  Or on _index_details.html, sortable
+ * tables in .dir-details (DETAILS_BODY_T).
  *
  * Image pages have .image-page, with the <img> (IMAGE_BODY_T).
  *
@@ -322,6 +323,63 @@ td {
 .dir-page {
   max-width: 64em;
   margin: 0 auto;
+}
+
+/* Compact | Details on dir pages, and Rendered | Source on Markdown pages,
+   on the right in small text.  The current view is plain bold text; the
+   other is a link. */
+.view-switch {
+  text-align: right;
+  font-size: medium;  /* like .top-bar #home-link */
+  color: var(--text-dim);
+  margin-bottom: 0.5em;
+}
+.view-switch .current {
+  color: var(--text);
+  font-weight: bold;
+}
+
+/*
+ * Details: the Dirs and Files tables, side by side if they fit.
+ *
+ * We don't use web/table/table-sort.css, which styles every table on the
+ * page.  table-sort.js does 2 things that we style here: it marks the sorted
+ * <col> with .highlight, and adds a .sortArrow span to each heading.
+ *
+ * Every cell has the same padding on both sides, so the highlight has the
+ * same margin around a column's text, wherever it is.
+ */
+.dir-details {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 3em;
+  align-items: flex-start;
+}
+.listing-table {
+  font-family: inherit;  /* sans-serif, not monospace like code tables */
+}
+.listing-table th, .listing-table td {
+  padding: 0.1em 0.6em;
+}
+.listing-table th {
+  font-weight: normal;
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;  /* click to sort */
+  /* The arrow is out of the flow, so a right-aligned heading lines up with
+     the numbers.  It goes in the right padding, which is wide enough. */
+  position: relative;
+}
+.listing-table .count {
+  text-align: right;
+  /* Digits of the same width, so the columns line up */
+  font-variant-numeric: tabular-nums;
+}
+.listing-table .sortArrow {
+  position: absolute;
+}
+.listing-table col.highlight {
+  background-color: var(--bg-outline);
 }
 
 /* Image pages: IMAGE_BODY_T.  A big image shrinks to fit the window. */

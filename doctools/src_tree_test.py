@@ -24,10 +24,10 @@ class SrcTreeTest(unittest.TestCase):
         n = src_tree.MakePlanTree(
             _Tsv([
                 src_tree.PLAN_TSV_HEADER,
-                ['README.md', '0'],
-                ['a/x.py', '0'],
-                ['a/b/big.py', '1'],
-                ['a/b/name with spaces.sh', '0'],
+                ['README.md', '10', 'highlight'],
+                ['a/x.py', '200', 'highlight'],
+                ['a/b/big.py', '300000', 'big'],
+                ['a/b/name with spaces.sh', '4', 'highlight'],
             ]), root)
         self.assertEqual(4, n)
 
@@ -46,17 +46,20 @@ class SrcTreeTest(unittest.TestCase):
             {
                 'num_lines': 5000,
                 'num_sig_lines': 4000,
-                'raw': True
+                'action': 'big',
+                'num_bytes': 300000
             }, root.dirs['a'].dirs['b'].files['big.py'])
         self.assertEqual(
-            False,
-            root.dirs['a'].dirs['b'].files['name with spaces.sh']['raw'])
+            'highlight',
+            root.dirs['a'].dirs['b'].files['name with spaces.sh']['action'])
 
         b = root.dirs['a'].dirs['b']
         self.assertEqual((5003, 4002), (b.num_lines, b.num_sig_lines))
         a = root.dirs['a']
         self.assertEqual((5103, 4082), (a.num_lines, a.num_sig_lines))
         self.assertEqual((5113, 4089), (root.num_lines, root.num_sig_lines))
+        self.assertEqual((300004, 300204, 300214),
+                         (b.num_bytes, a.num_bytes, root.num_bytes))
 
     def testTsvErrors(self):
         root = src_tree.DirNode()
@@ -68,7 +71,8 @@ class SrcTreeTest(unittest.TestCase):
                           _Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py']]), root)
 
         src_tree.MakePlanTree(
-            _Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py', '0']]), root)
+            _Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py', '3', 'highlight']]),
+            root)
         # Not in the plan
         self.assertRaises(
             RuntimeError, src_tree.AddCounts,
@@ -87,15 +91,20 @@ class SrcTreeTest(unittest.TestCase):
             small = os.path.join(tmp, 'small.py')
             big = os.path.join(tmp, 'big.py')
             big_image = os.path.join(tmp, 'big.PNG')
+            page = os.path.join(tmp, 'page.html')
+            index = os.path.join(tmp, 'index.html')
             with open(small, 'w') as f:
                 f.write('x = 1\n')
+            for path in [page, index]:
+                with open(path, 'w') as f:
+                    f.write('<p>hi</p>\n')
             for path in [big, big_image]:
                 with open(path, 'w') as f:
-                    f.write('#' * (src_tree.MAX_RENDER_BYTES + 1))
+                    f.write('#' * (src_tree.MAX_SOURCE_BYTES + 1))
 
             out_f = cStringIO.StringIO()
             src_tree.WritePlanTsv(
-                cStringIO.StringIO('\n'.join([small, big, big_image]) + '\n'),
+                cStringIO.StringIO('\n'.join([small, big, big_image, page, index]) + '\n'),
                 out_f)
         finally:
             shutil.rmtree(tmp)
@@ -103,10 +112,17 @@ class SrcTreeTest(unittest.TestCase):
         root = src_tree.DirNode()
         src_tree.MakePlanTree(cStringIO.StringIO(out_f.getvalue()), root)
 
-        self.assertEqual({'raw': False}, src_tree.FileAttrs(root, small))
-        self.assertEqual({'raw': True}, src_tree.FileAttrs(root, big))
+        def Action(path):
+            return src_tree.FileAttrs(root, path)['action']
+
+        self.assertEqual('highlight', Action(small))
+        self.assertEqual('big', Action(big))
         # An image always gets a page
-        self.assertEqual({'raw': False}, src_tree.FileAttrs(root, big_image))
+        self.assertEqual('image', Action(big_image))
+        # HTML is always copied as it is
+        self.assertEqual('other-html', Action(page))
+        # Except index.html, which is the name of the dir listing
+        self.assertEqual('index-html', Action(index))
         self.assertEqual(None, src_tree.FileAttrs(root, 'no/such/file'))
 
 

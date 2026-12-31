@@ -48,11 +48,8 @@ _print-files() {
   # Remove binary file (probably should delete it altogether, but it's a nice
   # test of UTF-8)
 
-  # Remove spec/ysh-string.test.sh because it conatins YSH <<<, which messes up
-  # the shell here doc parser.
   # TODO: ysh needs micro-syntax support
-
-  git ls-files | egrep -v 'Python-2.7.13|^py-yajl|rsa_travis.enc|ysh-string.test.sh' 
+  git ls-files | egrep -v 'Python-2.7.13|^py-yajl|rsa_travis.enc' 
 
   return
 
@@ -117,7 +114,7 @@ classify() {
       *.txt)
         echo "$path" >& $txt
         ;;
-      # Same as IMAGE_EXTS in src_tree.py, which doesn't make them raw
+      # Same as IMAGE_EXTS in src_tree.py, whose action is 'image'
       *.png|*.jpg|*.jpeg)
         echo "$path" >& $image
         ;;
@@ -154,7 +151,7 @@ all-html-to-files() {
   #
   # Writes $base_dir/plan.tsv.  stdout: counts.tsv, with a row for each file
 
-  # Which files are raw, so every page can be written with the whole tree
+  # The action for each file, so every page can be written with the whole tree
   local plan_tsv=$base_dir/plan.tsv
   src-tree-py plan < $base_dir/manifest.txt > $plan_tsv
 
@@ -232,13 +229,9 @@ copy-web-files() {
   mkdir -p "$web_dir/table"
   cp -v \
     web/base.css web/src-tree.css web/src-tree-md.css \
+    web/ajax.js web/src-tree.js \
     "$web_dir"
 
-  return
-  # TODO: can copy these later if we do the dynamic version
-
-  # web/ajax.js \
-  # web/src-tree.js \
   cp -v web/table/table-sort.js "$web_dir/table"
 }
 
@@ -346,6 +339,15 @@ highlight-oilshell-deploy() {
 
   highlight-other-tree ~/scratch/oils-for-unix/oilshell.org__deploy \
     ~/www/private/oilshell.org__deploy
+}
+
+highlight-oils-fs() {
+  ### Highlight oils from the file system, as a test
+
+  # highlight-oils uses git ls-files, via _print-files
+
+  highlight-other-tree ~/scratch/oils-for-unix/oils \
+    ~/www/private/oils-fs
 }
 
 highlight-pigloo() {

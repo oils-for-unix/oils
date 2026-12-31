@@ -57,6 +57,17 @@ def _Lookup(root_node, path):
     return None, node.files.get(last)
 
 
+# Where a link to a file goes, by its action in plan.tsv.  See the table above
+# src_tree.PlanAction().
+PAGE_SUFFIX = {
+    'index-html': '.html',
+    'other-html': '',  # the copy is the page
+    'image': '.html',
+    'big': '',  # the copy; it has no page
+    'highlight': '.html',
+}
+
+
 def _FixOneHref(href, rel_dir, root_node):
     # type: (str, str, DirNode) -> Optional[str]
     """Returns the new href, or None to leave it alone."""
@@ -71,10 +82,13 @@ def _FixOneHref(href, rel_dir, root_node):
     dir_node, attrs = _Lookup(root_node, tree_path)
     if dir_node is not None:
         path = path.rstrip('/') + '/index.html'
-    elif attrs is not None and not attrs['raw']:
-        path += '.html'
+    elif attrs is not None:
+        suffix = PAGE_SUFFIX[attrs['action']]
+        if not suffix:
+            return None  # the link already goes to the copy
+        path += suffix
     else:
-        return None  # a raw file, or not in the tree
+        return None  # not in the tree
 
     # Keep the ?query and #frag
     return urlparse.urlunsplit((scheme, netloc, path, query, frag))

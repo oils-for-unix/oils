@@ -17,11 +17,13 @@ class SrcTreeMdTest(unittest.TestCase):
     def testFixHrefs(self):
         plan_tsv = ''.join('\t'.join(row) + '\n' for row in [
             src_tree.PLAN_TSV_HEADER,
-            ['pglu/plan.py', '0'],
-            ['pglu/big.md', '1'],
-            ['doc/pglu/README.md', '0'],
-            ['pglu/a b.py', '0'],
-            ['pglu/c/a:b.py', '0'],
+            ['pglu/plan.py', '100', 'highlight'],
+            ['pglu/big.md', '300000', 'big'],
+            ['pglu/page.html', '100', 'other-html'],
+            ['pglu/index.html', '100', 'index-html'],
+            ['doc/pglu/README.md', '100', 'highlight'],
+            ['pglu/a b.py', '100', 'highlight'],
+            ['pglu/c/a:b.py', '100', 'highlight'],
         ])
         root = src_tree.DirNode()
         src_tree.MakePlanTree(cStringIO.StringIO(plan_tsv), root)
@@ -29,7 +31,9 @@ class SrcTreeMdTest(unittest.TestCase):
         for href, expected in [
             ('plan.py', 'plan.py.html'),
             ('plan.py#L3', 'plan.py.html#L3'),
-            ('big.md', 'big.md'),  # raw file
+            ('big.md', 'big.md'),  # a copy, with no page
+            ('page.html', 'page.html'),  # the copy is the page
+            ('index.html', 'index.html.html'),
             ('../doc/pglu/', '../doc/pglu/index.html'),
             ('../doc/pglu', '../doc/pglu/index.html'),
             ('../doc/pglu/README.md', '../doc/pglu/README.md.html'),
