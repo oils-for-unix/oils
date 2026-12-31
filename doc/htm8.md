@@ -12,7 +12,8 @@ Goals:
   - The SAX interface is awkward because you "lose the stack" (Python's HTMLParser)
   - DOM interfaces allocate too much.
   - The pull interface is natural.  It's also close to "zero allocation" in
-    many cases.
+    many cases.  It allows lossless processing (i.e. that preserves
+    whitespace), which is often useful for "golden tests".
   - Our doc toolchain has many stages (TOC generation, syntax highlighting,
     split into "help cards", etc.).  So we want to write "doc pipelines" with
     many passes, which are still fast.
@@ -37,140 +38,77 @@ Other:
 
 TODO:
 
-- Test the "Fixed point" of "browser serialization of DOM"
-- Add the "tree regex grammar" that enforces `<table><tbody>` and such
 - Canonicalizer, respecting whitespace for `<pre> <textarea>` etc.
 - Whitespace-insensitive differ
+
+The design of the full language, with known bugs and open questions, is in
+[htm8_plan.md](htm8_plan.html).
 
 <div id="toc">
 </div> 
 
-## Structure of an HTM8 Doc
+## Syntax Summary
 
-### Tags - Open, Close, Self-Closing
+This is a short reference.  See [htm8_plan.md](htm8_plan.html) for the exact
+rules.
+
+### Tags
 
 1. Open `<a>`
 1. Close `</a>`
-1. StartEnd `<img/>`
+1. Self-closing `<img/>`, only for the 13 void elements
 
-HTML5 doesn't have the notion of self-closing tags.  Instead, it silently ignores
-the trailing `/`.
+The void elements are `area base br col embed hr img input link meta source
+track wbr`.  They don't need a close tag: `<br>` and `<br/>` are both OK.
 
-We are bringing it back for humans, because we think it's too hard for people
-to remember the 16 void elements.
+HTML5 ignores a trailing `/` on other elements, so `<div/>` is an error.
 
-And unbalanced tags cause visual bugs that are hard to debug.  It would
-be better to get an error **earlier**.
+Unbalanced tags cause visual bugs that are hard to debug.  It's better to get
+an error **earlier**.
 
-### Attributes - Quotes optional
+### Attributes - Quotes Optional
 
-5 closely related Syntaxes
-
-1. Missing `<a missing>`
-1. Empty `<a empty=>`
+1. Missing `<input disabled>`
 1. Unquoted `<a href=foo>`
 1. Double Quoted `<a href="foo">`
 1. Single Quoted `<a href='foo'>`
 
-Note: `<a href=/>` is is ambiguous, and can be rejected with
-`no_ambiguous_slash`.
+`<a href=/>` is ambiguous, so it's an error.  Use `<a href="/">`.
 
-### Text - Regular or CDATA
-
-#### Regular Text
+### Text
 
 - Any UTF-8 text.
-- Generally, `& < > " '` should be escaped as `&amp; &lt; &gt; &quot; &apos`.
+- `&` and `<` should be escaped as `&amp;` and `&lt;`.
 
 But we are lenient and allow raw `>` between tags:
 
     <p> foo > bar </p>
 
-and raw `<` inside tags:
+and raw `<` and `>` in quoted attribute values:
 
-    <span foo="<" > foo </span>
+    <span title="a < b"> foo </span>
 
-#### CDATA
+### Character References - Named, Decimal, Hex
 
-Like HTML5, we support explicit `<![CDATA[`, even though it's implicit in the
-tags.
-
-### Escaped Chars - named, decimal, hex
-
-1. `&amp;` - named
+1. `&amp;` - named, from a short list
 1. `&#999;` - decimal
 1. `&#xff;` - hex
 
+### Comments
 
-### HTML comments
+- `<!-- -->`
 
-1. `<!-- -->`
+### Doctype
 
-### Declarations
+- `<!DOCTYPE html>`
 
-- `<!DOCTYPE html>` from HTML5
+### `<script>` and `<style>` Contain Raw Text
 
-## Special Rules For Specific HTML Tags
-
-### `<script>` and `<style>` are Leaf Tags with Special Lexing
-
-- `<script> <style>`
-
-Note: we still have CDATA for compatibility.
-
-### 16 VOID Tags Don't Need Close Tags (Special Parsing)
-
-- `<source> ...`
-
-
-## Errors
-
-### Notes on Leniency
-
-- unescaped `&` is allowed, unlike XML
-  - it's very common in `<a href="?foo=42&bar=99">`
-  - It's lexed as BadAmpersand, in case you want to fix it for XML.  Although
-    we don't do that for < and > consistently.
-
-### What are some examples of syntax errors?
-
-- `<script></SCRIPT>` isn't matched
-  - the begin and end tags must match exactly, like `<SCRipt></SCRipt>`
-  - likewise for `<style>`
-
-- NUL bytes aren't allowed - currently due to re2c sentinel.  Two options:
-  1. Make it a syntax error - like JSON8
-  1. we could have a reprocessing pass to convert it to the Unicode replacement
-     char?  I think that HTML might mandate that
-- Encodings other than UTF-8.  HTM8 is always UTF-8.
-- Unicode Tag names and attribute names.
-  - This is allowed in HTML5 and XML.
-  - We leave those out for simpler lexing.  Text and attribute values may be unicode.
-
-- `<a href=">">` - no literal `>` inside quotes
-  - HTML5 handles it, but we want to easily scan the "top level" structure of the doc
-  - And it doesn't appear to be common in our testdata
-  - TODO: we will handle `<a href="&">`
-
-HTML notes:
-
-There are 5 kinds of tags:
-
-- Normal HTML tags
-- RCDATA for `<title> <textarea>`
-- RAWTEXT `<style> <xmp> <iframe>` ?
-
-and we have
-
-- CDATA `<script>`
-  - TODO: we need a test case for `</script>` in a string literal?
-- Foreign `<math> <svg>`  - XML syntax
+Their content isn't markup.  It runs until `</script>` or `</style>`.
 
 ## Under the Hood - Regular Languages, Algebraic Data Types
 
-That is, we use exhaustive reasoning
-
-It's meant to be easy to implement.
+That is, we use exhaustive reasoning.  It's meant to be easy to implement.
 
 ### 2 Layers of Lexing
 
@@ -180,28 +118,40 @@ It's meant to be easy to implement.
 Both layers are lexed eagerly, by `Lexer.Read()`.  So the lexer, not the
 caller, decides where a tag ends, e.g. with `<a title="x > y">`.
 
-### 4 Regular Expressions
+### Regular Expressions
 
-Using re2c as the "choice" primitive.
+The lexers are lists of regular expressions, with the first match winning:
 
-1. Lexer
-1. NAME lexer
-1. Begin VALUE lexer
-1. Quoted value lexer - for decoding `<a href="&amp;">`
+1. `HTM8_LEX` - tags, text, comments, etc.
+1. `A_NAME_LEX` - attribute names
+1. `A_VALUE_LEX` - the start of an attribute value
+1. `QUOTED_VALUE_LEX` - finds the end of a quoted value
+
+`CHAR_LEX` for character references is shared.
+
+They currently use Python's `re` module.  The end of the string acts like a
+NUL terminator, so they can be ported to re2c.
 
 ## Algorithms
 
 ### What Do You Use This for?
 
+All of the Oils docs, and the oils.pub and oilshell.org sites, are processed
+with HTM8:
+
 - Stripping comments
-- Adding TOC
+- Adding a TOC
 - Syntax highlighting code
-- Adding links shortcuts
+- Link shortcuts like `$xref`
 - ul-table
+- Splitting the reference into "help cards" for the `help` builtin
+- Extracting code blocks
+- Checking for stray backticks (`doctools/fmt_check.py`)
+- Rendering the source tree
 
 TODO:
 
-- DOM API  on top of it
+- DOM API on top of it
   - node.elementsByTag('p')
   - node.elementsByClassName('left')
   - node.elementByID('foo')
@@ -212,15 +162,12 @@ TODO:
 - CSS Selectors - `querySelectorAll()`
 - sed-like model
 
-
 ### List of Algorithms
 
 - Lexing/Parsing
-  - lex just the top level
-  - lex both levels
   - match tags - this is the level for value.Htm8Frag?
 - sed-like
-  - sed-like replacement of DOM Tree or element - e.g. Oils TOC 
+  - sed-like replacement of DOM Tree or element - e.g. Oils TOC
 - Structured
   - convert to DOMTree
   - lazy selection by tag, or attr (id= and class=)
@@ -230,32 +177,14 @@ TODO:
     - should have a zero alloc way to support this, with good errors?
       - I think most of them silently strip data
 
-### Emitting HTM8 as HTML5
-
-Just emit it!  This always works, by design.
-
 ## Related
 
+- [htm8_plan.md](htm8_plan.html) - design of the full language
 - [ysh-doc-processing.html](ysh-doc-processing.html)
 - [table-object-doc.html](table-object-doc.html)
 
-
-## Brainstorming / TODO
-
-### Foreign XML with `<svg>` and `<math>` ?
-
-`<svg>` and `<math>` are foreign XML content.
-
-We might want to support this.
-
-- So I can just switch to XML mode in that case
-- TODO: we need a test corpus for this!
-- maybe look for wikipedia content
-- can we also just disallow these?  Can you make these into external XML files?
-
-This is one way:
+`<svg>` and `<math>` aren't supported yet.  One way to use them is with
+external files:
 
     <object data="math.xml" type="application/mathml+xml"></object>
-    <object data="drawing.xml" type="image/svg+xml"></object>
-
-Then we don't need special parsing?
+    <object data="drawing.svg" type="image/svg+xml"></object>
