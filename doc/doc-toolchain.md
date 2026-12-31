@@ -9,8 +9,7 @@ How We Build Oils Documentation
 2. Render Markdown to HTML, and run the result through our own HTML filters.
 3. Publish static HTML to <https://oils.pub/>.
 
-The code is in the [doctools/]($oils-src) directory, which uses the
-[lazylex/]($oils-src)  library.
+The code is in the [doctools/]($oils-src) directory.
 
 <div id="toc">
 </div>

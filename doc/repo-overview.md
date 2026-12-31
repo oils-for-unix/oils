@@ -192,7 +192,7 @@ above create and use these dirs.
 ## Docs
 
     doc/              # A mix of docs
-    doctools/         # Tools that use lazylex/ to transform Markdown/HTML
+    doctools/         # Tools that transform Markdown/HTML
     data_lang/        # doctools/ builds upon the "HTM8" subset in this dir
     README.md         # This page, which is For Oils developers
 

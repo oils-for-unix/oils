@@ -455,7 +455,6 @@ has links and details.
 ## Appendix: Implemention
 
 - [doctools/ul_table.py]($oils-src) - about 500 lines
-- [lazylex/html.py]($oils-src) - about 500 lines
 
 ### Notes on the Algorithm
 

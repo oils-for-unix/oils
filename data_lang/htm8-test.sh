@@ -44,13 +44,6 @@ site-files() {
   git ls-files | grep '\.html$'
 }
 
-# Issues with lazylex/html.py
-# 
-# - Token ID is annoying to express in Python
-# - re.DOTALL for newlines
-#   - can we change that with [.\n]*?
-# - nongreedy match for --> and ?>
-
 htm8-tool() {
   PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor" \
     $REPO_ROOT/data_lang/htm8_util.py "$@"
