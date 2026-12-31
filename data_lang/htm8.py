@@ -2,10 +2,7 @@
 
 TODO
 
-- would be nice: migrate everything off of TagLexer() 
-  - oils_doc.py and help_gen.py 
-  - this old API is stateful and uses Python iterators, which is problematic
-  - maybe we can use a better CSS selector abstraction
+- maybe we can use a better CSS selector abstraction
 
 Features:
 
@@ -549,6 +546,37 @@ class Lexer(object):
             pairs.append((name, val))
         return pairs
 
+    def ReadUntilStartTag(self, tag_name):
+        # type: (str) -> Tuple[int, int]
+        """Read until the next <tag_name>, and return its (start, end).
+
+        Afterward, the lexer is on that tag, so you can get its attributes.
+        Raises ParseError if there isn't one.
+        """
+        return self._ReadUntilTag(h8_id.StartTag, tag_name, 'start')
+
+    def ReadUntilEndTag(self, tag_name):
+        # type: (str) -> Tuple[int, int]
+        """Read until the next </tag_name>, and return its (start, end).
+
+        Raises ParseError if there isn't one.
+        """
+        return self._ReadUntilTag(h8_id.EndTag, tag_name, 'end')
+
+    def _ReadUntilTag(self, tag_id, tag_name, desc):
+        # type: (h8_id_t, str, str) -> Tuple[int, int]
+        while True:
+            start_pos = self.pos
+            tok_id, end_pos = self.Read()
+            if tok_id == h8_id.EndOfStream:
+                raise ParseError('No %s tag %r' % (desc, tag_name), self.s,
+                                 start_pos)
+            if tok_id == h8_id.Invalid:
+                raise LexError('ReadUntil got invalid token', self.s,
+                               start_pos)
+            if tok_id == tag_id and self.TagNameEquals(tag_name):
+                return start_pos, end_pos
+
     def TagNamePos(self):
         # type: () -> int
         """The right position of the tag pos"""
@@ -657,3 +685,61 @@ QUOTED_VALUE_LEX = CHAR_LEX + [
 ]
 
 QUOTED_VALUE_LEX_COMPILED = MakeLexer(QUOTED_VALUE_LEX)
+
+
+# Decoded by ToText()
+CHAR_ENTITY = {
+    'amp': '&',
+    'lt': '<',
+    'gt': '>',
+    'quot': '"',
+    'apos': "'",
+}
+
+
+def ToText(s, left_pos=0, right_pos=-1):
+    # type: (str, int, int) -> str
+    """Given HTML, return text by decoding entities like &gt; and &lt;.
+
+    Tags and comments are removed.
+
+    Used by:
+      doctools/oils_doc.py: PygmentsPlugin, ExtractCode
+      doctools/help_gen.py: HelpTopics
+
+    In the latter case, we could process some tags, like:
+
+    - Blue Link (not clickable, but still useful)
+    - Red X
+
+    That should be html.ToAnsi.
+    """
+    parts = []  # type: List[str]
+    lx = Lexer(s, left_pos, right_pos)
+    pos = left_pos
+    while True:
+        tok_id, end_pos = lx.Read()
+        if tok_id == h8_id.EndOfStream:
+            break
+        if tok_id == h8_id.Invalid:
+            raise LexError('ToText() got invalid token', s, pos)
+
+        if tok_id in (h8_id.RawData, h8_id.BadAmpersand, h8_id.BadGreaterThan,
+                      h8_id.BadLessThan):
+            parts.append(s[pos:end_pos])
+
+        elif tok_id == h8_id.CharEntity:  # &amp;
+            parts.append(CHAR_ENTITY[s[pos + 1:end_pos - 1]])
+
+        # Not handling these yet
+        elif tok_id == h8_id.HexChar:
+            raise AssertionError('Hex Char %r' % s[pos:pos + 20])
+
+        elif tok_id == h8_id.DecChar:
+            raise AssertionError('Dec Char %r' % s[pos:pos + 20])
+
+        # Skip everything else
+
+        pos = end_pos
+
+    return ''.join(parts)

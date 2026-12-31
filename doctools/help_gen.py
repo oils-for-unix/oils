@@ -38,7 +38,6 @@ from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
 from doctools import html_lib
 from doctools.util import log
-from doctools import html_old
 
 #from typing import List, Tuple
 
@@ -271,7 +270,7 @@ class Splitter(HTMLParser.HTMLParser):
         This method is called to process a named character reference of the form
         &name; (e.g. &gt;), where name is a general entity reference (e.g. 'gt').
         """
-        c = html_old.CHAR_ENTITY[name]
+        c = htm8.CHAR_ENTITY[name]
         if self.in_heading:
             self.cur_group[2].append(c)
         else:
@@ -306,33 +305,10 @@ def ExtractBody(s):
     The splitter needs balanced tags, and what's in <head> isn't
     balanced.
     """
-    f = cStringIO.StringIO()
-    out = htm8.Output(s, f)
-    tag_lexer = html_old.TagLexer(s)
-
-    pos = 0
-    it = html_old.ValidTokens(s)
-    while True:
-        try:
-            tok_id, end_pos = next(it)
-        except StopIteration:
-            break
-
-        if tok_id == h8_id.StartTag:
-            tag_lexer.Reset(pos, end_pos)
-            if tag_lexer.GetTagName() == 'body':
-                body_start_right = end_pos  # right after <body>
-
-                out.SkipTo(body_start_right)
-                body_end_left, _ = html_old.ReadUntilEndTag(
-                    it, tag_lexer, 'body')
-
-                out.PrintUntil(body_end_left)
-                break
-
-        pos = end_pos
-
-    return f.getvalue()
+    lx = htm8.Lexer(s)
+    _, body_start_right = lx.ReadUntilStartTag('body')
+    body_end_left, _ = lx.ReadUntilEndTag('body')
+    return s[body_start_right:body_end_left]
 
 
 def SplitIntoCards(heading_tags, contents):
@@ -365,52 +341,43 @@ def HelpTopics(s):
 
     yield groups (section_id, section_name, block of text)
     """
-    tag_lexer = html_old.TagLexer(s)
+    lx = htm8.Lexer(s)
 
     pos = 0
-    it = html_old.ValidTokens(s)
     while True:
-        try:
-            tok_id, end_pos = next(it)
-        except StopIteration:
+        tok_id, end_pos = lx.Read()
+        if tok_id == h8_id.EndOfStream:
             break
+        if tok_id == h8_id.Invalid:
+            raise htm8.LexError('HelpTopics() got invalid token', s, pos)
 
-        if tok_id == h8_id.StartTag:
-            tag_lexer.Reset(pos, end_pos)
-            #log('%r', tag_lexer.TagString())
-            #log('%r', tag_lexer.GetTagName())
+        # Capture <h2 id="foo"> first
+        if tok_id == h8_id.StartTag and lx.TagNameEquals('h2'):
+            h2_start_right = end_pos
 
-            # Capture <h2 id="foo"> first
-            if tag_lexer.GetTagName() == 'h2':
-                h2_start_right = end_pos
+            section_id = lx.GetAttrRaw('id')
+            assert section_id, 'Expected id= in %r' % s[pos:end_pos]
 
-                open_tag_right = end_pos
-                section_id = tag_lexer.GetAttrRaw('id')
-                assert section_id, 'Expected id= in %r' % tag_lexer.WholeTagString(
-                )
+            h2_end_left, _ = lx.ReadUntilEndTag('h2')
 
-                h2_end_left, _ = html_old.ReadUntilEndTag(it, tag_lexer, 'h2')
+            anchor_html = s[h2_start_right:h2_end_left]
+            paren_pos = anchor_html.find('<')  # remove HTML link
+            if paren_pos == -1:
+                section_name = anchor_html
+            else:
+                section_name = anchor_html[:paren_pos].strip()
 
-                anchor_html = s[h2_start_right:h2_end_left]
-                paren_pos = anchor_html.find('<')  # remove HTML link
-                if paren_pos == -1:
-                    section_name = anchor_html
-                else:
-                    section_name = anchor_html[:paren_pos].strip()
+            # Now find the <code></code> span
+            code_start_left, code_start_right = lx.ReadUntilStartTag('code')
+            css_class = lx.GetAttrRaw('class')
+            assert css_class is not None
+            assert (css_class.startswith('language-chapter-links-')
+                    ), s[code_start_left:code_start_right]
 
-                # Now find the <code></code> span
-                _, code_start_right = html_old.ReadUntilStartTag(
-                    it, tag_lexer, 'code')
-                css_class = tag_lexer.GetAttrRaw('class')
-                assert css_class is not None
-                assert (css_class.startswith('language-chapter-links-')
-                        ), tag_lexer.WholeTagString()
+            code_end_left, end_pos = lx.ReadUntilEndTag('code')
 
-                code_end_left, _ = html_old.ReadUntilEndTag(
-                    it, tag_lexer, 'code')
-
-                text = html_old.ToText(s, code_start_right, code_end_left)
-                yield section_id, section_name, text
+            text = htm8.ToText(s, code_start_right, code_end_left)
+            yield section_id, section_name, text
 
         pos = end_pos
 

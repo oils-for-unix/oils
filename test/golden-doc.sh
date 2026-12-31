@@ -36,10 +36,23 @@ readonly -a DOC_DIRS=( _release/VERSION/doc _devbuild/help )
 
 readonly SRC_TREE_DIR=_tmp/src-tree-www
 
-# What we compare.  The paths in ../generated-code are the same, except that
-# src-tree-md/ has the Markdown pages of $SRC_TREE_DIR, because _tmp/ is
-# ignored there.
-readonly -a GOLDEN_DIRS=( "${DOC_DIRS[@]}" src-tree-md )
+# Code blocks that oils_doc.ExtractCode() writes, with cmark.py
+# --code-block-output
+readonly CODE_BLOCK_DIR=_tmp/code-blocks
+
+# The topic -> chapter table that help_gen.py writes, for the help builtin
+readonly -a HELP_META_FILES=(
+  _devbuild/gen/help_meta.py _gen/frontend/help_meta.h _gen/frontend/help_meta.cc
+)
+
+# What we compare.  The paths in ../generated-code are the same as here,
+# except:
+#
+# - src-tree-md/ has the Markdown pages of $SRC_TREE_DIR
+# - code-blocks/ is $CODE_BLOCK_DIR
+# - help-meta/ has $HELP_META_FILES, since _devbuild/gen and _gen/ there are
+#   from the mycpp tarball
+readonly -a GOLDEN_DIRS=( "${DOC_DIRS[@]}" src-tree-md code-blocks help-meta )
 
 log() {
   echo "$@" >&2
@@ -48,7 +61,7 @@ log() {
 markdown-tree() {
   ### Render all Markdown: docs, help cards from doc/ref, and the source tree
 
-  rm -r -f "${DOC_DIRS[@]}"  # no stale files, like redirects
+  rm -r -f "${DOC_DIRS[@]}" $CODE_BLOCK_DIR  # no stale files, like redirects
   build/doc.sh named-markdown
   build/doc.sh oils-ref
 
@@ -85,6 +98,13 @@ snapshot() {
   pushd $SRC_TREE_DIR > /dev/null
   find . -name '*.md.html' | xargs cp --parents --target-directory $md_dest
   popd > /dev/null
+
+  rm -r -f $dest/code-blocks
+  cp -r $CODE_BLOCK_DIR $dest/code-blocks
+
+  rm -r -f $dest/help-meta
+  mkdir -p $dest/help-meta
+  cp "${HELP_META_FILES[@]}" $dest/help-meta
 }
 
 update() {
@@ -105,6 +125,10 @@ check() {
   local dir
   : > $diff_file
   for dir in "${GOLDEN_DIRS[@]}"; do
+    if ! test -d $GOLDEN_REPO/$dir; then
+      log "MISSING: $GOLDEN_REPO/$dir.  Run '$0 update'?"
+      return 1
+    fi
     diff -r -u $GOLDEN_REPO/$dir $SNAPSHOT_DIR/$dir >> $diff_file || true
   done
 

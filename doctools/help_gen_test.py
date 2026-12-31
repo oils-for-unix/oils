@@ -95,11 +95,14 @@ class HelpGenTest(unittest.TestCase):
     def testSplitIntoCards(self):
         # type: () -> None
         contents = """
+<html>
+<head><title>x</title></head>
+<body>
 <h2>YSH Expression Language</h2>
 
 expr
 
-<h3>Literals</h2>
+<h3>Literals</h3>
 
 oil literals
 
@@ -110,9 +113,16 @@ oil literals
 <h4>oil-array</h4>
 
 %(a b)
+</body>
+</html>
 """
-        cards = help_gen.SplitIntoCards(['h2', 'h3', 'h4'], contents)
-        print(list(cards))
+        cards = list(help_gen.SplitIntoCards(['h2', 'h3', 'h4'], contents))
+        self.assertEqual([
+            ('h2', [], 'YSH Expression Language', 'expr\n'),
+            ('h3', [], 'Literals', 'oil literals\n'),
+            ('h4', [], 'oil-numbers', '42 1e100\n'),
+            ('h4', [], 'oil-array', '%(a b)\n'),
+        ], cards)
 
 
 if __name__ == '__main__':

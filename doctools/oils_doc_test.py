@@ -6,6 +6,7 @@ import unittest
 
 from data_lang import htm8
 from doctools import oils_doc  # module under test
+from doctools.util import M
 
 with open('data_lang/testdata/hello.htm8') as f:
     TEST_HTML = f.read()
@@ -63,6 +64,28 @@ class OilsDocTest(unittest.TestCase):
         h = oils_doc.HighlightCode(TEST_HTML, None)
         self.assert_('<span class="sh-prompt">' in h, h)
         #print(h)
+
+    def testSimpleHighlightCode(self):
+        # type: () -> None
+        """For test/shell-vs-shell.sh, which isn't part of the doc build."""
+        h = oils_doc.SimpleHighlightCode(
+            M('''
+            <p>hi</p>
+            <pre>
+            $ echo hi &gt; out.txt  # comment
+            hi
+            </pre>
+            <pre><code>x</code></pre>
+            '''))
+        self.assertEqual(
+            M('''
+            <p>hi</p>
+            <pre>
+            <span class="sh-prompt">$</span> <span class="sh-command">echo hi &gt; out.txt</span>  <span class="sh-comment"># comment</span>
+            hi
+            </pre>
+            <pre><code>x</code></pre>
+            '''), h)
 
     def testPygmentsPlugin(self):
         # type: () -> None

@@ -194,6 +194,54 @@ class AttrTest(unittest.TestCase):
             attr_value_e.Empty,
         ], kinds)
 
+class ReadUntilTest(unittest.TestCase):
+
+    def testReadUntil(self):
+        # type: () -> None
+        h = '<p>x</p><code class="a">y &lt; z</code>'
+        lx = htm8.Lexer(h)
+
+        self.assertEqual((8, 24), lx.ReadUntilStartTag('code'))
+        self.assertEqual('a', lx.GetAttrRaw('class'))  # on the tag
+
+        self.assertEqual((32, 39), lx.ReadUntilEndTag('code'))
+        self.assertEqual('y < z', htm8.ToText(h, 24, 32))
+
+    def testFirstToken(self):
+        # type: () -> None
+        """The tag we look for can be the very next token, e.g. <code></code>"""
+        h = '<pre><code></code></pre>'
+        lx = htm8.Lexer(h)
+        self.assertEqual((5, 11), lx.ReadUntilStartTag('code'))
+        self.assertEqual((11, 18), lx.ReadUntilEndTag('code'))
+        self.assertEqual((18, 24), lx.ReadUntilEndTag('pre'))
+
+    def testNotFound(self):
+        # type: () -> None
+        lx = htm8.Lexer('<a>x</a>')
+        try:
+            lx.ReadUntilEndTag('b')
+        except htm8.ParseError as e:
+            print(e)
+        else:
+            self.fail('Expected ParseError')
+
+
+class ToTextTest(unittest.TestCase):
+
+    def testToText(self):
+        # type: () -> None
+        t = htm8.ToText('<b name="&amp;"> three &lt; four && five </b>')
+        self.assertEqual(' three < four && five ', t)
+
+        # Comments are removed too
+        t = htm8.ToText('a<!-- c -->b &quot;&apos;')
+        self.assertEqual('ab "\'', t)
+
+        # A span
+        self.assertEqual('one', htm8.ToText('<p>one</p>', 3, 6))
+
+
 def ValidTokenList(s, no_special_tags=False):
     # type: (str, bool) -> List[Tuple[h8_id_t, int]]
     """A wrapper that can be more easily translated to C++.  Doesn't use iterators."""
