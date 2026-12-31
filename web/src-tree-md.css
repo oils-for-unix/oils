@@ -6,6 +6,10 @@
  *
  * This file is loaded after src-tree.css, which has the colors like
  * var(--border).
+ *
+ * This file was mostly written by Claude, using "natural language to CSS"
+ * prompts.  But I did heavily review it.  A big simplification was using CSS
+ * vars, a ~2017 feature I hadn't used before.
  */
 
 .rendered {
