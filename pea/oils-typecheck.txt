@@ -37,12 +37,14 @@ builtin/method_type.py
 builtin/misc_osh.py
 builtin/module_ysh.py
 builtin/printf_osh.py
+builtin/private_ysh.py
 builtin/process_osh.py
 builtin/pure_osh.py
 builtin/pure_ysh.py
 builtin/read_osh.py
 builtin/readline_osh.py
 builtin/trap_osh.py
+builtin/umask_osh.py
 core/alloc.py
 core/bash_impl.py
 core/comp_ui.py
@@ -64,6 +66,7 @@ core/vm.py
 data_lang/j8.py
 data_lang/j8_lite.py
 data_lang/pyj8.py
+data_lang/utf8.py
 display/ansi.py
 display/pp_hnode.py
 display/pp_value.py
@@ -111,7 +114,9 @@ pgen2/parse.py
 pgen2/pnode.py
 pylib/os_path.py
 pylib/path_stat.py
+pylib/pylocale.py
 tools/fmt.py
+tools/lint.py
 tools/ysh_ify.py
 ysh/expr_eval.py
 ysh/expr_parse.py

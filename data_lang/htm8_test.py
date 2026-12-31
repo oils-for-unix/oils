@@ -241,6 +241,10 @@ class ToTextTest(unittest.TestCase):
         # A span
         self.assertEqual('one', htm8.ToText('<p>one</p>', 3, 6))
 
+        # Char refs are decoded to UTF-8
+        t = htm8.ToText('&#x3bc; &#955; &#x1f926;')
+        self.assertEqual('\xce\xbc \xce\xbb \xf0\x9f\xa4\xa6', t)
+
 
 def ValidTokenList(s, no_special_tags=False):
     # type: (str, bool) -> List[Tuple[h8_id_t, int]]

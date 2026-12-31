@@ -19,7 +19,7 @@ from _devbuild.gen.syntax_asdl import (
 from _devbuild.gen.id_kind_asdl import Id
 from _devbuild.gen.value_asdl import value
 from core.error import e_die, p_die
-from data_lang import j8
+from data_lang import utf8
 from frontend import lexer
 from mycpp.mylib import log, tagswitch, switch
 from osh import glob_  # for ExtendedRegexEscape
@@ -118,7 +118,7 @@ def _CharCodeToEre(term, parts, special_char_flags):
     elif char_int == CH_BACKSLASH:
         mask |= FLAG_BACKSLASH
     else:
-        s = j8.Utf8Encode(char_int)
+        s = utf8.Encode(char_int)
         parts.append(s)
 
     special_char_flags[0] = mask

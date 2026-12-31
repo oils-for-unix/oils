@@ -26,13 +26,11 @@ thing.
 """
 
 import cStringIO
-import HTMLParser
 import os
 import pprint
 import re
 import sys
 
-from typing import AnyStr
 
 from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
@@ -202,102 +200,6 @@ class TopicHtmlRenderer(object):
         return f.getvalue()
 
 
-CurGroup = Tuple[AnyStr, List[Tuple[AnyStr, AnyStr]], AnyStr, List[Any]]
-
-
-class Splitter(HTMLParser.HTMLParser):
-    """Split an HTML stream starting at each of the heading tags.
-
-    For *-help.html.
-
-    TODO: Rewrite with this with HTM8!
-
-    Algorithm:
-    - ExtractBody() first, then match balanced tags
-    - SPLIT by h2, h3, h4
-    - Match <pre><code> blocks and re-indent
-    - Later:
-      - links <a href="">
-      - `` is turned into inline <code></code>
-      - ** ** for bold
-      - * * for emphasis
-      - <p> needs word wrapping!  Oops.
-        - actually cmark seems to preserve this?  OK maybe not.
-        - we just need space between <p>
-    """
-
-    def __init__(self, heading_tags, out):
-        # type: (List[str], List[CurGroup]) -> None
-        HTMLParser.HTMLParser.__init__(self)
-        self.heading_tags = heading_tags
-        self.out = out
-
-        self.cur_group = None  # type: CurGroup
-        self.in_heading = False
-
-        self.indent = 0
-
-    def log(self, msg, *args):
-        # type: (str, *Any) -> None
-        ind = self.indent * ' '
-        if 0:
-            log(ind + msg, *args)
-
-    def handle_starttag(self, tag, attrs):
-        # type: (AnyStr, List[Tuple[AnyStr, AnyStr]]) -> None
-        if tag in self.heading_tags:
-            self.in_heading = True
-            if self.cur_group:
-                self.out.append(self.cur_group)
-
-            self.cur_group = (tag, attrs, [], [])
-
-        self.log('[%d] <> %s %s', self.indent, tag, attrs)
-        self.indent += 1
-
-    def handle_endtag(self, tag):
-        # type: (AnyStr) -> None
-        if tag in self.heading_tags:
-            self.in_heading = False
-
-        self.log('[%d] </> %s', self.indent, tag)
-        self.indent -= 1
-
-    def handle_entityref(self, name):
-        # type: (AnyStr) -> None
-        """
-        From Python docs:
-        This method is called to process a named character reference of the form
-        &name; (e.g. &gt;), where name is a general entity reference (e.g. 'gt').
-        """
-        c = htm8.CHAR_ENTITY[name]
-        if self.in_heading:
-            self.cur_group[2].append(c)
-        else:
-            if self.cur_group:
-                self.cur_group[3].append(c)
-
-    def handle_data(self, data):
-        # type: (AnyStr) -> None
-        self.log('data %r', data)
-        if self.in_heading:
-            self.cur_group[2].append(data)
-        else:
-            if self.cur_group:
-                self.cur_group[3].append(data)
-
-    def end(self):
-        # type: () -> None
-        if self.cur_group:
-            self.out.append(self.cur_group)
-
-        # Maybe detect nesting?
-        if self.indent != 0:
-            raise RuntimeError(
-                'Unbalanced HTML tags: indent=%d, cur_group=%s' %
-                (self.indent, self.cur_group))
-
-
 def ExtractBody(s):
     # type: (str) -> str
     """Extract what's in between <body></body>
@@ -311,27 +213,66 @@ def ExtractBody(s):
     return s[body_start_right:body_end_left]
 
 
+Card = Tuple[str, List[Tuple[str, str]], str, str]
+
+
+def _CardText(s, start_pos, end_pos):
+    # type: (str, int, int) -> str
+    # Don't strip leading space?
+    return htm8.ToText(s, start_pos, end_pos).strip('\n') + '\n'
+
+
 def SplitIntoCards(heading_tags, contents):
-    # type: (List[str], str) -> Iterator[str, Any, str, str]
-    contents = ExtractBody(contents)
+    # type: (List[str], str) -> List[Card]
+    """Split the <body> of an HTML doc at each of the heading tags.
 
-    groups = []
-    sp = Splitter(heading_tags, groups)
-    sp.feed(contents)
-    sp.end()
+    Returns a list of (tag, attrs, heading, text), where heading and text are
+    decoded, with tags removed.  Text before the first heading is dropped.
 
-    for tag, attrs, heading_parts, parts in groups:
-        heading = ''.join(heading_parts).strip()
+    TODO: for *-help.html, we could also
+    - re-indent <pre><code> blocks
+    - render links <a href="">, inline <code>, bold, and emphasis
+    - word wrap <p>
+    """
+    s = ExtractBody(contents)
+    lx = htm8.Lexer(s)
 
-        # Don't strip leading space?
-        text = ''.join(parts)
-        text = text.strip('\n') + '\n'
+    cards = []  # type: List[Card]
 
-        #log('text = %r', text[:10])
+    # The current heading, and where its text starts
+    tag = None  # type: Optional[str]
+    attrs = None  # type: List[Tuple[str, str]]
+    heading = None  # type: str
+    text_start = -1
 
-        yield tag, attrs, heading, text
+    pos = 0
+    while True:
+        tok_id, end_pos = lx.Read()
+        if tok_id == h8_id.EndOfStream:
+            break
+        if tok_id == h8_id.Invalid:
+            raise htm8.LexError('SplitIntoCards() got invalid token', s, pos)
 
-    #log('make_help.py: Parsed %d parts', len(groups))
+        if tok_id == h8_id.StartTag:
+            tag_name = lx.CanonicalTagName()
+            if tag_name in heading_tags:
+                if tag is not None:  # finish the previous card
+                    cards.append(
+                        (tag, attrs, heading, _CardText(s, text_start, pos)))
+
+                tag = tag_name
+                attrs = lx.AllAttrsRaw()
+                heading_start = end_pos
+                heading_end, end_pos = lx.ReadUntilEndTag(tag)
+                heading = htm8.ToText(s, heading_start, heading_end).strip()
+                text_start = end_pos
+
+        pos = end_pos
+
+    if tag is not None:
+        cards.append((tag, attrs, heading, _CardText(s, text_start, len(s))))
+
+    return cards
 
 
 def HelpTopics(s):

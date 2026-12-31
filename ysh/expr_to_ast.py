@@ -51,7 +51,7 @@ from _devbuild.gen.syntax_asdl import (
 from _devbuild.gen.value_asdl import value, value_t
 from _devbuild.gen import grammar_nt
 from core.error import p_die
-from data_lang import j8
+from data_lang import utf8
 from frontend import consts
 from frontend import lexer
 from frontend import location
@@ -800,7 +800,7 @@ class Transformer(object):
         elif typ == Id.Char_UBraced:  # \u{123}
             hex_str = lexer.TokenSlice(tok, 3, -1)
             code_point = int(hex_str, 16)
-            s = j8.Utf8Encode(code_point)
+            s = utf8.Encode(code_point)
             cval = value.Str(s)
 
         else:

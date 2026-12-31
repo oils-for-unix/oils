@@ -14,7 +14,7 @@ from _devbuild.gen.syntax_asdl import (
     word_part_t,
 )
 from core.error import p_die
-from data_lang import j8
+from data_lang import utf8
 from frontend import consts
 from frontend import lexer
 from mycpp import mylib
@@ -113,12 +113,12 @@ def EvalCStringToken(id_, value):
     elif id_ in (Id.Char_Unicode4, Id.Char_Unicode8):
         s = value[2:]
         code_point = int(s, 16)
-        return j8.Utf8Encode(code_point)
+        return utf8.Encode(code_point)
 
     elif id_ == Id.Char_UBraced:
         s = value[3:-1]  # \u{123}
         code_point = int(s, 16)
-        return j8.Utf8Encode(code_point)
+        return utf8.Encode(code_point)
 
     else:
         raise AssertionError(Id_str(id_))

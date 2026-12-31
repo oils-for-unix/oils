@@ -31,6 +31,7 @@ from typing import Dict, List, Tuple, Optional, IO, Any
 
 from _devbuild.gen.htm8_asdl import (h8_id, h8_id_t, attr_name, attr_value_e,
                                      attr_value_t, h8_val_id)
+from data_lang import utf8
 
 
 class LexError(Exception):
@@ -701,7 +702,8 @@ def ToText(s, left_pos=0, right_pos=-1):
     # type: (str, int, int) -> str
     """Given HTML, return text by decoding entities like &gt; and &lt;.
 
-    Tags and comments are removed.
+    Char refs like &#x3bc; are decoded to UTF-8.  Tags and comments are
+    removed.
 
     Used by:
       doctools/oils_doc.py: PygmentsPlugin, ExtractCode
@@ -731,12 +733,13 @@ def ToText(s, left_pos=0, right_pos=-1):
         elif tok_id == h8_id.CharEntity:  # &amp;
             parts.append(CHAR_ENTITY[s[pos + 1:end_pos - 1]])
 
-        # Not handling these yet
-        elif tok_id == h8_id.HexChar:
-            raise AssertionError('Hex Char %r' % s[pos:pos + 20])
+        elif tok_id == h8_id.HexChar:  # &#x1f926;
+            code_point = int(s[pos + 3:end_pos - 1], 16)
+            parts.append(utf8.Encode(code_point))
 
-        elif tok_id == h8_id.DecChar:
-            raise AssertionError('Dec Char %r' % s[pos:pos + 20])
+        elif tok_id == h8_id.DecChar:  # &#955;
+            code_point = int(s[pos + 2:end_pos - 1])
+            parts.append(utf8.Encode(code_point))
 
         # Skip everything else
 

@@ -30,6 +30,7 @@ from _devbuild.gen.value_asdl import (value, value_e, value_t, value_str, Obj)
 from core import bash_impl
 from core import error
 from data_lang import pyj8
+from data_lang import utf8
 # dependency issue: consts.py pulls in frontend/option_def.py
 from frontend import consts
 from frontend import match
@@ -98,41 +99,6 @@ def ValueIdString(val):
         return ''
     else:
         return ' 0x%s' % mylib.hex_lower(heap_id)
-
-
-def Utf8Encode(code):
-    # type: (int) -> str
-    """Return utf-8 encoded bytes from a unicode code point.
-
-    Based on https://stackoverflow.com/a/23502707
-    """
-    num_cont_bytes = 0
-
-    if code <= 0x7F:
-        return chr(code & 0x7F)  # ASCII
-
-    elif code <= 0x7FF:
-        num_cont_bytes = 1
-    elif code <= 0xFFFF:
-        num_cont_bytes = 2
-    else:
-        # What about the check code <= 0x10FFFF ?
-        # - it happens in statically parsed $'' u''
-        # - but not dynamically parsed echo -e / printf, following bash/zsh
-        num_cont_bytes = 3
-
-    bytes_ = []  # type: List[int]
-    for _ in xrange(num_cont_bytes):
-        bytes_.append(0x80 | (code & 0x3F))
-        code >>= 6
-
-    b = (0x1E << (6 - num_cont_bytes)) | (code & (0x3F >> num_cont_bytes))
-    bytes_.append(b)
-    bytes_.reverse()
-
-    # mod 256 because Python ints don't wrap around!
-    tmp = [chr(b & 0xFF) for b in bytes_]
-    return ''.join(tmp)
 
 
 SHOW_CYCLES = 1 << 1  # show as [...] or {...} or (...), with object ID
@@ -782,7 +748,7 @@ class LexerDecoder(object):
                         r"\u{%s} escape is illegal because it's in the surrogate range"
                         % h, str_end)
 
-                part = Utf8Encode(i)
+                part = utf8.Encode(i)
 
             elif tok_id == Id.Char_YHex:  # J8 only
                 h = self.s[str_pos + 2:str_end]
@@ -806,12 +772,12 @@ class LexerDecoder(object):
                 i2 = int(h2, 16) - 0xDC00  # low surrogate
                 code_point = 0x10000 + (i1 << 10) + i2
 
-                part = Utf8Encode(code_point)
+                part = utf8.Encode(code_point)
 
             elif tok_id == Id.Char_Unicode4:  # JSON only, unpaired
                 h = self.s[str_pos + 2:str_end]
                 i = int(h, 16)
-                part = Utf8Encode(i)
+                part = utf8.Encode(i)
 
             else:
                 # Should never happen

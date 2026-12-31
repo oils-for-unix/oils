@@ -8,74 +8,76 @@ Check that the output HTML obeys the following rules:
    (ie. any backticks not in a <code> block is treated as an error)
 """
 
-import HTMLParser
 import sys
 
+from typing import List
+
+from _devbuild.gen.htm8_asdl import h8_id
+from data_lang import htm8
+from data_lang import htm8_util
 from doctools.util import log
 
-
-class TagAwareHTMLParser(HTMLParser.HTMLParser):
-
-    def __init__(self, file):
-        HTMLParser.HTMLParser.__init__(self)
-        self.tag_stack = []
-        self.file = file
-
-    def location_str(self):
-        line, col = self.getpos()
-        return '%s:%d:%d' % (self.file, line, col)
-
-    def handle_starttag(self, tag, _attrs):
-        # Skip self-closing elements
-        if tag in ('meta', 'img'):
-            return
-
-        self.tag_stack.append(tag)
-
-    def handle_endtag(self, tag):
-        popped = self.tag_stack.pop()
-        if tag != popped:
-            print('%s [WARN] Mismatched tag!' % self.location_str(),
-                  'Expected </%s> but got </%s>' % (popped, tag))
+# Backticks in text directly inside these tags are errors.  Text in other tags
+# like <code> and <pre> is OK.
+TEXT_TAGS = ['p', 'h1', 'h2', 'h3', 'a']
 
 
-class CheckBackticks(TagAwareHTMLParser):
-
-    def __init__(self, file):
-        TagAwareHTMLParser.__init__(self, file)
-        self.has_error = False
-
-    def handle_data(self, text):
-        # Ignore eg, <code> tags
-        if len(self.tag_stack) and (self.tag_stack[-1]
-                                    not in ("p", "h1", "h2", "h3", "a")):
-            return
-
-        idx = text.find('`')
-        if idx == -1:
-            return
-
-        print('%s [ERROR] Found stray backtick %r' %
-              (self.location_str(), text))
-
-        self.has_error = True
+def _Location(filename, s, pos):
+    # type: (str, str, int) -> str
+    line_num = s.count('\n', 0, pos) + 1
+    col = pos - (s.rfind('\n', 0, pos) + 1)
+    return '%s:%d:%d' % (filename, line_num, col)
 
 
-def FormatCheck(filename):
-    backticks = CheckBackticks(filename)
-    with open(filename, "r") as f:
-        backticks.feed(f.read())
+def CheckBackticks(filename, s):
+    # type: (str, str) -> bool
+    """Print errors, and return whether there were any."""
+    has_error = False
+    tag_stack = []  # type: List[str]
 
-    return backticks.has_error
+    lx = htm8.Lexer(s)
+    pos = 0
+    while True:
+        tok_id, end_pos = lx.Read()
+        if tok_id == h8_id.EndOfStream:
+            break
+        if tok_id == h8_id.Invalid:
+            raise htm8.LexError('fmt_check got invalid token', s, pos)
+
+        if tok_id == h8_id.StartTag:
+            tag = lx.CanonicalTagName()
+            if tag not in htm8_util.VOID_ELEMENTS:  # e.g. <meta>
+                tag_stack.append(tag)
+
+        elif tok_id == h8_id.EndTag:
+            tag = lx.CanonicalTagName()
+            popped = tag_stack.pop()
+            if tag != popped:
+                print('%s [WARN] Mismatched tag!' % _Location(filename, s, pos),
+                      'Expected </%s> but got </%s>' % (popped, tag))
+
+        elif tok_id == h8_id.RawData:
+            if len(tag_stack) == 0 or tag_stack[-1] in TEXT_TAGS:
+                text = s[pos:end_pos]
+                if '`' in text:
+                    print('%s [ERROR] Found stray backtick %r' %
+                          (_Location(filename, s, pos), text))
+                    has_error = True
+
+        pos = end_pos
+
+    return has_error
 
 
 def main(argv):
+    # type: (List[str]) -> None
     any_error = False
     for path in argv[1:]:
         if not path.endswith('.html'):
             raise RuntimeError('Expected %r to be a .html file' % path)
 
-        this_error = FormatCheck(path)
+        with open(path) as f:
+            this_error = CheckBackticks(path, f.read())
         any_error = any_error or this_error
         log("%s %s" % ("ER" if this_error else "OK", path))
 
