@@ -184,8 +184,11 @@ It's meant to be easy to implement.
 
 ### 2 Layers of Lexing
 
-1. TagLexer
-1. AttrLexer
+1. Tags, text, comments, etc.
+1. Attributes inside a tag, like `href="foo"`
+
+Both layers are lexed eagerly, by `Lexer.Read()`.  So the lexer, not the
+caller, decides where a tag ends, e.g. with `<a title="x > y">`.
 
 ### 4 Regular Expressions
 

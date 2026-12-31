@@ -1,9 +1,7 @@
 #!/usr/bin/env python2
 from __future__ import print_function
 
-from _devbuild.gen.htm8_asdl import (h8_id, h8_id_t, h8_id_str, attr_name,
-                                     attr_name_str, attr_value_e,
-                                     attr_value_str)
+from _devbuild.gen.htm8_asdl import h8_id, h8_id_t, h8_id_str, attr_value_e
 
 import unittest
 
@@ -24,173 +22,6 @@ class FunctionsTest(unittest.TestCase):
         for pos in [1, 5, 10, 50]:  # out of bounds
             line_num = htm8._FindLineNum(s, pos)
             print(line_num)
-
-
-def _MakeAttrLexer(t, h, expected_tag=h8_id.StartTag):
-    # type: (Any, str) -> htm8.AttrLexer
-
-    lx = htm8.Lexer(h)
-
-    tok_id, end_pos = lx.Read()
-    t.assertEqual(expected_tag, tok_id)
-
-    attr_lx = htm8.AttrLexer(h)
-    attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-
-    return attr_lx
-
-
-class AttrLexerTest(unittest.TestCase):
-
-    def testNoAttrs(self):
-        # type: () -> None
-
-        # TODO: h8_id.StartTag and EndTag will expose the tag_name_pos - the
-        # end of the tag name
-
-        h = 'x <a>'
-        lx = htm8.Lexer(h)
-
-        # Skip raw data
-        tok_id, end_pos = lx.Read()
-        self.assertEqual(h8_id.RawData, tok_id)
-
-        tok_id, end_pos = lx.Read()
-        self.assertEqual(h8_id.StartTag, tok_id)
-
-        attr_lx = htm8.AttrLexer(h)
-        attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-
-        # There is no tag
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Done)
-        self.assertEqual(-1, name_start)
-        self.assertEqual(-1, name_end)
-
-        try:
-            result = attr_lx.ReadValue()
-        except AssertionError as e:
-            print(e)
-        else:
-            self.fail('should have failed')
-
-        try:
-            result = attr_lx.ReadName()
-        except AssertionError as e:
-            print(e)
-        else:
-            self.fail('should have failed')
-
-    def testEmpty(self):
-        h = '<img src=>'
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartTag)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(5, name_start)
-        self.assertEqual(8, name_end)
-        self.assertEqual(False, attr_lx.next_value_is_missing)
-
-        self.assertEqual(True, attr_lx.AttrNameEquals('src'))
-        self.assertEqual(False, attr_lx.AttrNameEquals('srcz'))
-
-        v, attr_start, attr_end = attr_lx.ReadValue()
-        log('v = %s', attr_value_str(v))
-        self.assertEqual(attr_value_e.Empty, v)
-        self.assertEqual(-1, attr_start)
-        self.assertEqual(-1, attr_end)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Done)
-
-    def testMissing(self):
-        h = '<img SRC/>'
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartEndTag)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(5, name_start)
-        self.assertEqual(8, name_end)
-        self.assertEqual(True, attr_lx.next_value_is_missing)
-
-        self.assertEqual(True, attr_lx.AttrNameEquals('src'))
-        self.assertEqual(False, attr_lx.AttrNameEquals('srcz'))
-
-        v, attr_start, attr_end = attr_lx.ReadValue()
-        self.assertEqual(attr_value_e.Missing, v)
-        self.assertEqual(-1, attr_start)
-        self.assertEqual(-1, attr_end)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Done)
-
-    def testUnquoted(self):
-        # CAREFUL: /> is a StartEndTag, and / is not part of unquoted value
-        h = '<a x=foo />'
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartEndTag)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(3, name_start)
-        self.assertEqual(4, name_end)
-
-        v, attr_start, attr_end = attr_lx.ReadValue()
-
-        log('v = %s', attr_value_str(v))
-        log('unquoted val %r', h[attr_start:attr_end])
-
-        self.assertEqual(attr_value_e.Unquoted, v)
-        self.assertEqual(5, attr_start)
-        self.assertEqual(8, attr_end)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Done)
-
-    def testDoubleQuoted(self):
-        h = '<a x="f&">'
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartTag)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(3, name_start)
-        self.assertEqual(4, name_end)
-
-        v, attr_start, attr_end = attr_lx.ReadValue()
-
-        log('v = %s', attr_value_str(v))
-        log('val %r', h[attr_start:attr_end])
-
-        self.assertEqual(attr_value_e.DoubleQuoted, v)
-        self.assertEqual(6, attr_start)
-        self.assertEqual(8, attr_end)
-        self.assertEqual(9, attr_lx.pos)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        log('n = %r', attr_name_str(n))
-        self.assertEqual(n, attr_name.Done)
-
-    def testSingleQuoted(self):
-        h = "<a x='&f'>"
-        attr_lx = _MakeAttrLexer(self, h, expected_tag=h8_id.StartTag)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        self.assertEqual(n, attr_name.Ok)
-        self.assertEqual(3, name_start)
-        self.assertEqual(4, name_end)
-
-        v, attr_start, attr_end = attr_lx.ReadValue()
-
-        log('v = %s', attr_value_str(v))
-        log('unquoted val %r', h[attr_start:attr_end])
-
-        self.assertEqual(attr_value_e.SingleQuoted, v)
-        self.assertEqual(6, attr_start)
-        self.assertEqual(8, attr_end)
-        self.assertEqual(9, attr_lx.pos)
-
-        n, name_start, name_end, _ = attr_lx.ReadName()
-        #log('n = %r', attr_name_str(n))
-        self.assertEqual(n, attr_name.Done)
 
 
 class AttrTest(unittest.TestCase):
@@ -292,6 +123,47 @@ class AttrTest(unittest.TestCase):
         self.assertEqual(h8_id.EndTag, tok_id)
         self.assertEqual(None, lx.GetAttrRaw('x'))
 
+    def testGetAttrRaw(self):
+        # type: () -> None
+        lx = self._ReadTag('<a>')
+        self.assertEqual(None, lx.GetAttrRaw('oops'))
+
+        # <a novalue> is like <a novalue="">.  We don't distinguish them in this
+        # API.
+        # https://developer.mozilla.org/en-US/docs/Web/API/Element/hasAttribute
+        lx = self._ReadTag('<a novalue>')
+        self.assertEqual('', lx.GetAttrRaw('novalue'))
+
+        # Any order
+        lx = self._ReadTag('<a href="double quoted">')
+        self.assertEqual(None, lx.GetAttrRaw('oops'))
+        self.assertEqual('double quoted', lx.GetAttrRaw('href'))
+        self.assertEqual(None, lx.GetAttrRaw('oops'))
+
+        lx = self._ReadTag('<a href=foo class="bar">')
+        self.assertEqual('bar', lx.GetAttrRaw('class'))
+
+        lx = self._ReadTag('<a href=foo class="bar" />',
+                           expected_tag=h8_id.StartEndTag)
+        self.assertEqual('bar', lx.GetAttrRaw('class'))
+
+        # Entities aren't decoded
+        lx = self._ReadTag('<a href="?foo=1&amp;bar=2" />',
+                           expected_tag=h8_id.StartEndTag)
+        self.assertEqual('?foo=1&amp;bar=2', lx.GetAttrRaw('href'))
+
+    def testAllAttrsRaw(self):
+        # type: () -> None
+        lx = self._ReadTag('<a href=foo class="bar" />',
+                           expected_tag=h8_id.StartEndTag)
+        self.assertEqual([('href', 'foo'), ('class', 'bar')], lx.AllAttrsRaw())
+
+        lx = self._ReadTag('<button disabled>')
+        self.assertEqual([('disabled', '')], lx.AllAttrsRaw())
+
+        lx = self._ReadTag('<a>')
+        self.assertEqual([], lx.AllAttrsRaw())
+
     def testAllAttrsRawSlice(self):
         # type: () -> None
         h = '<p double="" single=\'\' empty= value missing empty2=>'
@@ -304,6 +176,15 @@ class AttrTest(unittest.TestCase):
             ('empty2', ''),
         ], lx.AllAttrsRaw())
 
+        h = '<a x=1  y = "2">'
+        lx = self._ReadTag(h)
+        self.assertEqual([
+            (3, 4, 5, attr_value_e.Unquoted, 5, 6),
+            (8, 9, 12, attr_value_e.DoubleQuoted, 13, 14),
+        ], lx.AllAttrsRawSlice())
+
+        h = '<p double="" single=\'\' empty= value missing empty2=>'
+        lx = self._ReadTag(h)
         kinds = [t[3] for t in lx.AllAttrsRawSlice()]
         self.assertEqual([
             attr_value_e.DoubleQuoted,
@@ -312,122 +193,6 @@ class AttrTest(unittest.TestCase):
             attr_value_e.Missing,
             attr_value_e.Empty,
         ], kinds)
-
-    def testSameAsAttrLexer(self):
-        # type: () -> None
-        """Until AttrLexer is deleted"""
-        for h in [
-                '<a href=foo class="bar" />',
-                '<a href="?foo=1&amp;bar=2" />',
-                '<p double="" single=\'\' empty= value missing empty2=>',
-                '<button disabled>',
-                '<a  x = "1"\n  y=\'2\'>',
-        ]:
-            lx = htm8.Lexer(h)
-            tok_id, end_pos = lx.Read()
-            attr_lx = htm8.AttrLexer(h)
-            attr_lx.Init(tok_id, lx.TagNamePos(), end_pos)
-            self.assertEqual(htm8.AllAttrsRawSlice(attr_lx),
-                             lx.AllAttrsRawSlice())
-
-
-class AttrLexerWrapperTest(unittest.TestCase):
-
-    def testGetAttrRaw(self):
-        # type: () -> None
-        lex = _MakeAttrLexer(self, '<a>')
-        #_PrintTokens(lex)
-        self.assertEqual(None, htm8.GetAttrRaw(lex, 'oops'))
-
-        # <a novalue> means lex.Get('novalue') == ''
-        # https://developer.mozilla.org/en-US/docs/Web/API/Element/hasAttribute
-        # We are not distinguishing <a novalue=""> from <a novalue> in this API
-        lex = _MakeAttrLexer(self, '<a novalue>')
-        #_PrintTokens(lex)
-        self.assertEqual('', htm8.GetAttrRaw(lex, 'novalue'))
-
-    def testGetAttrRaw2(self):
-        lex = _MakeAttrLexer(self, '<a href="double quoted">')
-        #_PrintTokens(lex)
-
-        log('*** OOPS')
-        self.assertEqual(None, htm8.GetAttrRaw(lex, 'oops'))
-        lex.Reset()
-        log('*** DOUBLE')
-        self.assertEqual('double quoted', htm8.GetAttrRaw(lex, 'href'))
-
-    def testGetAttrRaw3(self):
-        """Reverse order vs. testGetAttrRaw2"""
-        lex = _MakeAttrLexer(self, '<a href="double quoted">')
-        #_PrintTokens(lex)
-
-        self.assertEqual('double quoted', htm8.GetAttrRaw(lex, 'href'))
-        lex.Reset()
-        self.assertEqual(None, htm8.GetAttrRaw(lex, 'oops'))
-
-    def testGetAttrRaw4(self):
-
-        lex = _MakeAttrLexer(self, '<a href=foo class="bar">')
-        #_PrintTokens(lex)
-        self.assertEqual('bar', htm8.GetAttrRaw(lex, 'class'))
-
-        lex = _MakeAttrLexer(self,
-                             '<a href=foo class="bar" />',
-                             expected_tag=h8_id.StartEndTag)
-        #_PrintTokens(lex)
-        self.assertEqual('bar', htm8.GetAttrRaw(lex, 'class'))
-
-        lex = _MakeAttrLexer(self,
-                             '<a href="?foo=1&amp;bar=2" />',
-                             expected_tag=h8_id.StartEndTag)
-        self.assertEqual('?foo=1&amp;bar=2', htm8.GetAttrRaw(lex, 'href'))
-
-    def testAllAttrs(self):
-        # type: () -> None
-        """
-        [('key', 'value')] for all
-        """
-        # closed
-        lex = _MakeAttrLexer(self,
-                             '<a href=foo class="bar" />',
-                             expected_tag=h8_id.StartEndTag)
-        self.assertEqual([('href', 'foo'), ('class', 'bar')],
-                         htm8.AllAttrsRaw(lex))
-
-        lex = _MakeAttrLexer(self,
-                             '<a href="?foo=1&amp;bar=2" />',
-                             expected_tag=h8_id.StartEndTag)
-        self.assertEqual([('href', '?foo=1&amp;bar=2')], htm8.AllAttrsRaw(lex))
-
-    def testEmptyMissingValues(self):
-        # type: () -> None
-        # equivalent to <button disabled="">
-        lex = _MakeAttrLexer(self, '<button disabled>')
-        all_attrs = htm8.AllAttrsRaw(lex)
-        self.assertEqual([('disabled', '')], all_attrs)
-
-        # TODO: restore this
-        if 0:
-            slices = lex.AllAttrsRawSlice()
-            log('slices %s', slices)
-
-        lex = _MakeAttrLexer(
-            self, '''<p double="" single='' empty= value missing empty2=>''')
-        all_attrs = htm8.AllAttrsRaw(lex)
-        self.assertEqual([
-            ('double', ''),
-            ('single', ''),
-            ('empty', 'value'),
-            ('missing', ''),
-            ('empty2', ''),
-        ], all_attrs)
-        # TODO: should have
-        log('all %s', all_attrs)
-
-        if 0:
-            slices = lex.AllAttrsRawSlice()
-            log('slices %s', slices)
-
 
 def ValidTokenList(s, no_special_tags=False):
     # type: (str, bool) -> List[Tuple[h8_id_t, int]]

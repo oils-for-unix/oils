@@ -55,7 +55,7 @@ module htm8
     # No end of stream here, it will just be Missing, and the next attr_name will fail
 
   #
-  # OLD
+  # OLD - for doctools/html_old.py TagLexer.  Delete it with that.
   #
 
   h8_tag_id =
