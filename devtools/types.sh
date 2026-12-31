@@ -185,6 +185,7 @@ soil-run() {
   ./NINJA-config.sh
 
   check-oils
+  check-doctools
   check-more
 }
 

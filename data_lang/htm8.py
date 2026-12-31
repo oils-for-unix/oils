@@ -23,7 +23,7 @@ C++:
 
 import re
 
-from typing import Dict, List, Tuple, Optional, IO, Any
+from typing import Dict, List, Tuple, Optional, IO, Any, TypeVar
 
 from _devbuild.gen.htm8_asdl import (h8_id, h8_id_t, attr_name, attr_value_e,
                                      attr_value_t, h8_val_id)
@@ -133,7 +133,12 @@ class Output(object):
         self.f.write(s)
 
 
+# The token ID type of a lexer: h8_id_t, attr_name_t, or h8_val_id_t
+_Id = TypeVar('_Id')
+
+
 def MakeLexer(rules):
+    # type: (List[Tuple[str, _Id]]) -> List[Tuple[Any, _Id]]
     return [(re.compile(pat, re.VERBOSE), i) for (pat, i) in rules]
 
 
@@ -215,7 +220,7 @@ HTM8_LEX_COMPILED = MakeLexer(HTM8_LEX)
 
 
 def _MatchFirst(rules, s, pos):
-    # type: (List[Tuple[Any, int]], str, int) -> Tuple[int, Any]
+    # type: (List[Tuple[Any, _Id]], str, int) -> Tuple[_Id, Any]
     """The ID and match object of the first rule that matches.
 
     Like _LongestMatch() in frontend/match.py, the end of s acts like the NUL

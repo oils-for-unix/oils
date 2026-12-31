@@ -76,6 +76,7 @@ TOPIC_RE = re.compile(
 
 
 def _StringToHref(s):
+    # type: (str) -> str
     # lower case to match what doctools/cmark.py does
     return s.lower().replace(' ', '-')
 
@@ -86,7 +87,7 @@ X_LEFT_SPAN = '<span style="color: darkred">'
 class TopicHtmlRenderer(object):
 
     def __init__(self, chapter, debug_out, linkify_stop_col):
-        # type: (str, List, int) -> None
+        # type: (str, List[Dict[str, Any]], int) -> None
         self.chapter = chapter
         self.debug_out = debug_out
         self.linkify_stop_col = linkify_stop_col
@@ -330,7 +331,7 @@ class DocNode(object):
         self.name = name
         self.attrs = attrs  # for h2 and h3 links
         self.text = text
-        self.children = []
+        self.children = []  # type: List[DocNode]
 
 
 def CardsFromIndex(sh, out_prefix):
@@ -438,8 +439,8 @@ class StrPool(object):
 
     def __init__(self):
         # type: () -> None
-        self.var_names = {}
-        self.global_strs = []
+        self.var_names = {}  # type: Dict[str, str]
+        self.global_strs = []  # type: List[str]
         self.unique_id = 1
 
     def Add(self, s):
@@ -568,7 +569,7 @@ def TopicMetadata():
                 # Now highlight code, which # which gives debug output for the
                 # language-chapter-links-*
 
-                box_nodes = []
+                box_nodes = []  # type: List[Dict[str, Any]]
                 html = oils_doc.HighlightCode(html, None, debug_out=box_nodes)
                 all_toc_nodes.append({'toc': filename, 'boxes': box_nodes})
 

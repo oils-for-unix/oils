@@ -8,6 +8,8 @@ import sys
 
 from doctools.util import log
 
+from typing import Any, Dict, List
+
 
 def PrintTree(node, f, indent=0):
     """Print DocNode tree in make_help.py."""
@@ -23,6 +25,7 @@ def PrintTree(node, f, indent=0):
 
 
 def Check(all_toc_nodes, chap_tree):
+    # type: (List[Dict[str, Any]], Any) -> None
     """
     Args:
       all_toc_nodes: Structure of doc/ref/toc-*.md

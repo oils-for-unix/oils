@@ -2,7 +2,7 @@
 
 import sys
 
-from typing import List
+from typing import List, Tuple
 
 from _devbuild.gen.htm8_asdl import h8_id, h8_id_str
 from data_lang import htm8
@@ -132,7 +132,7 @@ def main(argv):
 
     elif action in ('lex-htm8', 'parse-htm8'):
 
-        errors = []
+        errors = []  # type: List[Tuple[str, Exception]]
         counters = Counters()
 
         flags = 0

@@ -22,13 +22,13 @@ except ImportError:
 import re
 import sys
 
-from typing import Iterator, Any, List, Optional, IO
+from typing import Iterator, Any, Dict, List, Optional, IO
 
 from data_lang import htm8
 #from doctools.util import log
 
 try:
-    import pygments
+    import pygments  # type: ignore
 except ImportError:
     pygments = None
 
@@ -293,17 +293,23 @@ class ShPromptPlugin(_Plugin):
 class HelpTopicsPlugin(_Plugin):
     """Highlight blocks of doc/ref/toc-*.md."""
 
-    def __init__(self, s, start_pos, end_pos, chapter, linkify_stop_col):
+    def __init__(self, s, start_pos, end_pos, chapter, linkify_stop_col,
+                 debug_lines):
+        # type: (str, int, int, str, int, List[Dict[str, Any]]) -> None
+        """
+        Args:
+          debug_lines: we append info about each line, for ref_check.py
+        """
         _Plugin.__init__(self, s, start_pos, end_pos)
         self.chapter = chapter
         self.linkify_stop_col = linkify_stop_col
+        self.debug_lines = debug_lines
 
     def PrintHighlighted(self, out):
         # type: (htm8.Output) -> None
         from doctools import help_gen
 
-        debug_out = []
-        r = help_gen.TopicHtmlRenderer(self.chapter, debug_out,
+        r = help_gen.TopicHtmlRenderer(self.chapter, self.debug_lines,
                                        self.linkify_stop_col)
 
         pos = self.start_pos
@@ -321,12 +327,11 @@ class HelpTopicsPlugin(_Plugin):
 
             pos = line_end
 
-        return debug_out
-
 
 class PygmentsPlugin(_Plugin):
 
     def __init__(self, s, start_pos, end_pos, lang):
+        # type: (str, int, int, str) -> None
         _Plugin.__init__(self, s, start_pos, end_pos)
         self.lang = lang
 
@@ -446,7 +451,7 @@ CSS_CLASS_RE = re.compile(
 
 
 def HighlightCode(s, default_highlighter, debug_out=None):
-    # type: (str, Optional[Any], Optional[List]) -> str
+    # type: (str, Optional[str], Optional[List[Dict[str, Any]]]) -> str
     """
     Algorithm:
     1. Collect what's inside <pre><code> ...
@@ -465,7 +470,6 @@ def HighlightCode(s, default_highlighter, debug_out=None):
             continue
 
         css_class = b.css_class
-        chapter = None  # type: Optional[str]
 
         if css_class is None:
             if default_highlighter is None:
@@ -500,8 +504,12 @@ def HighlightCode(s, default_highlighter, debug_out=None):
             else:
                 linkify_stop_col = -1
 
+            # e.g. these are links to cmd-lang within a block in toc-ysh
+            debug_lines = []  # type: List[Dict[str, Any]]
+            debug_out.append({'to_chap': chapter, 'lines': debug_lines})
+
             plugin = HelpTopicsPlugin(s, b.code_start, b.code_end, chapter,
-                                      linkify_stop_col)
+                                      linkify_stop_col, debug_lines)
 
         else:  # language-*: Use Pygments
             if pygments is None:
@@ -521,12 +529,8 @@ def HighlightCode(s, default_highlighter, debug_out=None):
 
         # Here we KEEP the original <pre><code>, and replace what's inside
         out.PrintUntil(b.code_start)
-        block_debug_info = plugin.PrintHighlighted(out)
+        plugin.PrintHighlighted(out)
         out.SkipTo(b.code_end)
-
-        if chapter is not None:
-            # e.g. these are links to cmd-lang within a block in toc-ysh
-            debug_out.append({'to_chap': chapter, 'lines': block_debug_info})
 
     out.PrintTheRest()
 
