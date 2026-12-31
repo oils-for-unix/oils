@@ -192,6 +192,7 @@ class AttrLexerTest(unittest.TestCase):
         #log('n = %r', attr_name_str(n))
         self.assertEqual(n, attr_name.Done)
 
+
 class AttrTest(unittest.TestCase):
     """Attributes are lexed eagerly, by Lexer.Read()"""
 
@@ -426,6 +427,7 @@ class AttrLexerWrapperTest(unittest.TestCase):
         if 0:
             slices = lex.AllAttrsRawSlice()
             log('slices %s', slices)
+
 
 def ValidTokenList(s, no_special_tags=False):
     # type: (str, bool) -> List[Tuple[h8_id_t, int]]

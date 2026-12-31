@@ -163,24 +163,25 @@ def FindHeadings(html_str):
     return headings, toc_pos, dense_toc_pos
 
 
-def _LineNumbers(s, positions):
-    # type: (str, List[int]) -> List[int]
-    """1-based line numbers of sorted positions in s, for _ApplyInsertions()"""
-    result = []  # type: List[int]
-    line_num = 1
-    prev = 0
-    for pos in positions:
-        line_num += s.count('\n', prev, pos)
-        prev = pos
-        result.append(line_num)
-    return result
+def _LineStart(s, pos):
+    # type: (str, int) -> int
+    """The position of the start of the line that pos is on."""
+    return s.rfind('\n', 0, pos) + 1
+
+
+def _NextLineStart(s, pos):
+    # type: (str, int) -> int
+    """The position of the start of the line after the one pos is on."""
+    i = s.find('\n', pos)
+    return len(s) if i == -1 else i + 1
 
 
 TAG_TO_CSS = {'h2': 'toclevel1', 'h3': 'toclevel2', 'h4': 'toclevel3'}
 
 # We could just add <h2 id="foo"> attribute!  I didn't know those are valid
 # anchors.
-# But it's easier to insert an entire line, rather than part ofa line.
+# But we insert a whole line before the heading, which keeps the output the
+# same as before.
 ANCHOR_FMT = '<a name="%s"></a>\n'
 
 
@@ -188,8 +189,8 @@ def _MakeTocInsertions(
         opts,  # type: Any
         toc_tags,  # type: Union[List[str], Tuple[str, str]]
         headings,  # type: List[Heading]
-        heading_lines,  # type: List[int]
-        toc_line_num,  # type: int
+        anchor_positions,  # type: List[int]
+        toc_insert_pos,  # type: int
         preserve_anchor_case,  # type: bool
 ):
     # type: (...) -> List[Tuple[int, str]]
@@ -211,7 +212,7 @@ def _MakeTocInsertions(
     insertions = []
 
     i = 0
-    for h, line_num in zip(headings, heading_lines):
+    for h, anchor_pos in zip(headings, anchor_positions):
         css_class = TAG_TO_CSS[h.tag]
 
         # Add BOTH href, for stability.
@@ -245,12 +246,11 @@ def _MakeTocInsertions(
             targets.append(ANCHOR_FMT % pretty_href)  # Include the NEW WAY too
             targets.append(ANCHOR_FMT % numeric_href)
 
-        insertions.append((line_num, ''.join(targets)))
+        insertions.append((anchor_pos, ''.join(targets)))
 
         i += 1
 
-    # +1 to insert AFTER the <div>
-    toc_insert = (toc_line_num + 1, ''.join(toc_lines))
+    toc_insert = (toc_insert_pos, ''.join(toc_lines))
     insertions.insert(0, toc_insert)  # The first insertion is TOC
 
     return insertions
@@ -258,8 +258,8 @@ def _MakeTocInsertions(
 
 def _MakeTocInsertionsDense(
         headings,  # type: List[Heading]
-        heading_lines,  # type: List[int]
-        toc_line_num,  # type: int
+        anchor_positions,  # type: List[int]
+        toc_insert_pos,  # type: int
         preserve_anchor_case,  # type: bool
 ):
     # type: (...) -> List[Tuple[int, str]]
@@ -297,7 +297,7 @@ def _MakeTocInsertionsDense(
 
     insertions = []
 
-    for h, line_num in zip(headings, heading_lines):
+    for h, anchor_pos in zip(headings, anchor_positions):
 
         pretty_href = html_lib.PrettyHref(
             ''.join(h.text_parts), preserve_anchor_case=preserve_anchor_case)
@@ -320,9 +320,9 @@ def _MakeTocInsertionsDense(
             current_h2[2].append((anchor_html, toc_href))
 
         # Insert the target <a name="">
-        insertions.append((line_num, ANCHOR_FMT % pretty_href))
+        insertions.append((anchor_pos, ANCHOR_FMT % pretty_href))
 
-        #print('%d %s %s %s %s' % (line_num, h.tag, h.css_id, h.html_parts, h.text_parts))
+        #print('%d %s %s %s %s' % (anchor_pos, h.tag, h.css_id, h.html_parts, h.text_parts))
 
     if 1:
         log('Heading Tree:')
@@ -348,14 +348,13 @@ def _MakeTocInsertionsDense(
         log(pprint.pformat(toc_lines))
         log('')
 
-    # +1 to insert AFTER the <div>
-    toc_insert = (toc_line_num + 1, ''.join(toc_lines))
+    toc_insert = (toc_insert_pos, ''.join(toc_lines))
     insertions.insert(0, toc_insert)  # The first insertion is TOC
 
     return insertions
 
 
-def _MakeTocLink(toc_link, toc_line_num):
+def _MakeTocLink(toc_link, toc_insert_pos):
     # type: (Optional[str], int) -> List[Tuple[int, str]]
     """Instead of a TOC, a link to a page that has one, or nothing."""
     if toc_link is None:
@@ -363,25 +362,18 @@ def _MakeTocLink(toc_link, toc_line_num):
     href = cgi.escape(toc_link, True)
     link = ('<div id="toctitle"><a href="%s">Table of Contents</a></div>\n' %
             href)
-    return [(toc_line_num + 1, link)]
+    return [(toc_insert_pos, link)]
 
 
-def _ApplyInsertions(lines, insertions, out_file):
-    # type: (List[str], List[Tuple[int, str]], IO[str]) -> None
-    assert insertions, "Should be at least one insertion"
-    j = 0
-    n = len(insertions)
-
-    for i, line in enumerate(lines):
-        current_line = i + 1  # 1-based
-
-        if j < n:
-            line_num, s = insertions[j]
-            if current_line == line_num:
-                out_file.write(s)
-                j += 1
-
-        out_file.write(line)
+def _ApplyInsertions(html, insertions, out_file):
+    # type: (str, List[Tuple[int, str]], IO[str]) -> None
+    """Write html, with the text of each (pos, text) inserted at pos."""
+    out = htm8.Output(html, out_file)
+    # Stable sort, so the TOC comes before an anchor at the same position
+    for pos, text in sorted(insertions, key=lambda ins: ins[0]):
+        out.PrintUntil(pos)
+        out.Print(text)
+    out.PrintTheRest()
 
 
 def Render(
@@ -455,25 +447,26 @@ def Render(
 
     preserve_anchor_case = bool(meta.get('preserve_anchor_case', ''))
 
-    # The insertions are line-based for now
-    heading_lines = _LineNumbers(html, [h.start_pos for h in headings])
+    # Anchors go on a line before each heading, and the TOC goes on the line
+    # after the <div>
+    anchor_positions = [_LineStart(html, h.start_pos) for h in headings]
 
     if toc_pos != -1:
-        toc_line_num = _LineNumbers(html, [toc_pos])[0]
+        insert_pos = _NextLineStart(html, toc_pos)
         if insert_toc:
             insertions = _MakeTocInsertions(opts, toc_tags, headings,
-                                            heading_lines, toc_line_num,
+                                            anchor_positions, insert_pos,
                                             preserve_anchor_case)
         else:
-            insertions = _MakeTocLink(toc_link, toc_line_num)
+            insertions = _MakeTocLink(toc_link, insert_pos)
     elif dense_toc_pos != -1:
-        toc_line_num = _LineNumbers(html, [dense_toc_pos])[0]
+        insert_pos = _NextLineStart(html, dense_toc_pos)
         if insert_toc:
-            insertions = _MakeTocInsertionsDense(headings, heading_lines,
-                                                 toc_line_num,
+            insertions = _MakeTocInsertionsDense(headings, anchor_positions,
+                                                 insert_pos,
                                                  preserve_anchor_case)
         else:
-            insertions = _MakeTocLink(toc_link, toc_line_num)
+            insertions = _MakeTocLink(toc_link, insert_pos)
     else:  # No TOC div
         insertions = []
 
@@ -489,8 +482,7 @@ def Render(
     log('')
     log('*** Output:')
 
-    lines = html.splitlines(True)  # keep newlines
-    _ApplyInsertions(lines, insertions, out_file)
+    _ApplyInsertions(html, insertions, out_file)
 
 
 def Options():

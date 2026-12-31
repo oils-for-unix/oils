@@ -375,16 +375,16 @@ class Lexer(object):
                         if (self.TagNameEquals('script') or
                                 self.TagNameEquals('style')):
                             # <SCRipt a=b>  -> </SCRipt>
-                            self.search_state = ('</' + self._LiteralTagName() +
-                                                 '>')
+                            self.search_state = ('</' +
+                                                 self._LiteralTagName() + '>')
                     return tok_id, end_pos
 
                 return tok_id, m.end()
         else:
             raise AssertionError('h8_id.Invalid rule should have matched')
 
-    def _AppendAttr(self, name_start, name_end, equal_end, val_kind,
-                    val_start, val_end):
+    def _AppendAttr(self, name_start, name_end, equal_end, val_kind, val_start,
+                    val_end):
         # type: (int, int, int, attr_value_t, int, int) -> None
         n = self.num_attrs
         if n == len(self.attr_kinds):

@@ -108,6 +108,11 @@ hello one.
 '''
 
 
+def _LineNum(s, pos):
+    # type: (str, int) -> int
+    return s.count('\n', 0, pos) + 1
+
+
 class RenderTest(unittest.TestCase):
 
     def testRender(self):
@@ -213,13 +218,12 @@ class RenderTest(unittest.TestCase):
     def testFindHeadings(self):
         # type: () -> None
         headings, toc_pos, dense_toc_pos = cmark.FindHeadings(_HTML_1)
-        self.assertEqual([5], cmark._LineNumbers(_HTML_1, [toc_pos]))
+        self.assertEqual(5, _LineNum(_HTML_1, toc_pos))
         self.assertEqual(-1, dense_toc_pos)
 
         self.assertEqual(4, len(headings))
         self.assertEqual([8, 12, 14, 16],
-                         cmark._LineNumbers(_HTML_1,
-                                            [h.start_pos for h in headings]))
+                         [_LineNum(_HTML_1, h.start_pos) for h in headings])
 
         h = headings[0]
         self.assertEqual('h2', h.tag)
@@ -272,13 +276,35 @@ class RenderTest(unittest.TestCase):
         headings, toc_pos, dense_toc_pos = cmark.FindHeadings(html)
 
         self.assertEqual(-1, toc_pos)
-        self.assertEqual([5], cmark._LineNumbers(html, [dense_toc_pos]))
+        self.assertEqual(5, _LineNum(html, dense_toc_pos))
 
-        heading_lines = cmark._LineNumbers(html,
-                                           [h.start_pos for h in headings])
-        insertions = cmark._MakeTocInsertionsDense(headings, heading_lines, 5,
-                                                   True)
+        anchor_positions = [h.start_pos for h in headings]
+        insertions = cmark._MakeTocInsertionsDense(
+            headings, anchor_positions,
+            cmark._NextLineStart(html, dense_toc_pos), True)
         pprint(insertions)
+
+    def testLineStart(self):
+        # type: () -> None
+        s = M('''
+            ab
+            cd
+            ''')
+        self.assertEqual(0, cmark._LineStart(s, 0))
+        self.assertEqual(0, cmark._LineStart(s, 2))  # the newline
+        self.assertEqual(3, cmark._LineStart(s, 4))
+
+        self.assertEqual(3, cmark._NextLineStart(s, 0))
+        self.assertEqual(6, cmark._NextLineStart(s, 4))
+        self.assertEqual(2, cmark._NextLineStart('ab', 0))  # no newline
+
+    def testApplyInsertions(self):
+        # type: () -> None
+        out_file = cStringIO.StringIO()
+        # Out of order, and two at the same position
+        insertions = [(4, 'TOC '), (0, 'A '), (4, 'B ')]
+        cmark._ApplyInsertions('one two', insertions, out_file)
+        self.assertEqual('A one TOC B two', out_file.getvalue())
 
 
 def InitCMark():
