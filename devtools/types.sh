@@ -156,25 +156,16 @@ assert-mycpp() {
 }
 
 check-doctools() {
-  if false; then
-    local -a files=(
-      $(for x in doctools/*.py; do echo $x; done | grep -v '_test.py' )
-    )
-  else
-    #local -a files=( doctools/help_gen.py )
-    local -a files=(
-      doctools/{cmark,doc_html,fmt_check,help_gen,html_head,html_lib}.py
-      doctools/{oils_doc,pipe_table_compat,ref_check,spelling,split_doc}.py
-      doctools/{src_outline,src_tree_md,ul_table,util}.py
-      data_lang/htm8.py data_lang/htm8_util.py
-    )
+  local -a files
+  for path in doctools/*.py; do
+    case $path in
+      doctools/*_test.py) continue ;;
+    esac
+    files+=( $path )
+  done
+  files+=( data_lang/htm8.py data_lang/htm8_util.py )
 
-  fi
-
-  # 777 errors before pyann
-  # 583 afterward
   local -a flags=( --py2 --no-strict-optional --strict --follow-imports=silent )
-  #local -a flags=( --py2 --no-strict-optional )
 
   set -x
   mypy-check "${flags[@]}" "${files[@]}"

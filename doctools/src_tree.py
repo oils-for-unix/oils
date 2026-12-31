@@ -15,7 +15,7 @@ import os
 import shutil
 import sys
 
-from typing import Any, Dict, IO, Iterator, List, Optional
+from typing import Any, Dict, IO, Iterator, List, Optional, Tuple
 
 from doctools.util import log
 from doctools import src_outline
@@ -25,7 +25,7 @@ from doctools import html_head
 from test import wild_report
 from vendor import jsontemplate
 
-T = jsontemplate.Template
+T = jsontemplate.Template  # type: Any
 
 # CSS class .line has white-space: pre
 
@@ -46,6 +46,7 @@ SPEC_ROW_T = T("""\
 
 
 def DetectType(path):
+    # type: (str) -> str
     # Most support moved to src-tree.sh and micro-syntax
     if path.endswith('.test.sh'):
         return 'spec'
@@ -55,6 +56,7 @@ def DetectType(path):
 
 
 def SpecFiles(pairs, attrs_f):
+    # type: (List[Tuple[str, str]], IO[str]) -> int
     """
     For *.test.sh - TODO: integrate this with the rest of src_tree.py / src-tree.sh
     """
@@ -123,7 +125,7 @@ def SpecFiles(pairs, attrs_f):
 
 
 def ReadNetString(in_f):
-    # type: (IO[str]) -> str
+    # type: (IO[str]) -> Optional[str]
 
     digits = []
     for i in xrange(10):  # up to 10 digits
@@ -156,6 +158,7 @@ def ReadNetString(in_f):
 
 
 def ReadFragments(in_f):
+    # type: (IO[str]) -> Iterator[Tuple[str, str, Dict[str, Any]]]
     while True:
         path = ReadNetString(in_f)
         if path is None:
@@ -506,8 +509,9 @@ class DirNode:
 
     def __init__(self):
         # type: () -> None
-        self.files = {}  # filename -> attrs dict, from MakePlanTree()
-        self.dirs = {}  # subdir name -> DirNode object
+        # filename -> attrs dict, from MakePlanTree()
+        self.files = {}  # type: Dict[str, Dict[str, Any]]
+        self.dirs = {}  # type: Dict[str, DirNode]
 
         # Totals for the whole subtree, from SumLines()
         self.num_lines = 0
@@ -515,6 +519,7 @@ class DirNode:
 
 
 def DebugPrint(node, indent=0):
+    # type: (DirNode, int) -> None
     """Pretty-print our tree data structure."""
     ind = indent * '    '
     #print('FILES', node.files.keys())
@@ -528,6 +533,7 @@ def DebugPrint(node, indent=0):
 
 
 def UpdateNodes(node, path_parts, attrs):
+    # type: (DirNode, List[str], Dict[str, Any]) -> None
     """Similar to test/wild_report.py."""
 
     first = path_parts[0]
@@ -694,6 +700,7 @@ def WriteDirPages(node,
                   root_node,
                   rel_path='',
                   relative_url_prefix=''):
+    # type: (DirNode, str, Any, DirNode, str, str) -> None
     #log('WriteDirectory %s %s %s', out_dir, rel_path, relative_url_prefix)
 
     files = []
@@ -788,6 +795,7 @@ def Options():
 
 
 def main(argv):
+    # type: (List[str]) -> None
     o = Options()
     opts, argv = o.parse_args(argv)
 

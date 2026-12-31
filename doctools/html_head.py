@@ -18,7 +18,6 @@ try:
     import cStringIO
 except ImportError:
     cStringIO = None
-    import io
 import optparse
 
 from doctools import doc_html
@@ -27,7 +26,7 @@ from doctools import doc_html
 # under Python 2 without vendor/typing.py
 MYPY = False
 if MYPY:
-    from typing import Any, IO, List, Optional
+    from typing import IO, List, Optional
 
 
 # Python library.  Also see doctools/doc_html.py.

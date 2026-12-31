@@ -9,6 +9,11 @@ import sys
 
 from vendor import jsontemplate
 
+# Don't import typing at runtime: this runs without vendor/ on PYTHONPATH
+MYPY = False
+if MYPY:
+    from typing import Any, Dict, List
+
 # JSON Template Evaluation:
 #
 # - {.if}{.or} is confusing
@@ -483,6 +488,7 @@ def WriteJsonFiles(node, out_dir):
 
 
 def MakeNav(rel_path, root_name='WILD', offset=0):
+    # type: (str, str, int) -> List[Dict[str, Any]]
     """
   Args:
     offset: for doctools/src_tree.py to render files
