@@ -16,10 +16,6 @@
     ?>
     -->
 
-    <?
-      directive
-    ?>
-
     <p>
       <span id="myid">my span</span>
       <a href="/page.html?x=42&amp;y=43">Link</a>

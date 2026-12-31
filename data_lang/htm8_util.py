@@ -1,17 +1,12 @@
 #!/usr/bin/env python2
 
-try:
-    from cStringIO import StringIO
-except ImportError:
-    # for python3
-    from io import StringIO  # type: ignore
 import sys
 
 from typing import List
 
-from _devbuild.gen.htm8_asdl import (h8_id, h8_id_str, attr_value_e)
+from _devbuild.gen.htm8_asdl import h8_id, h8_id_str
 from data_lang import htm8
-from data_lang.htm8 import (Lexer, LexError, ParseError, Output)
+from data_lang.htm8 import Lexer, LexError, ParseError
 from doctools.util import log
 
 # https://developer.mozilla.org/en-US/docs/Glossary/Void_element
@@ -32,17 +27,13 @@ VOID_ELEMENTS = [
     'wbr',
 ]
 
-NO_SPECIAL_TAGS = 1 << 2  # <script> <style>, VOID tags, etc.
 BALANCED_TAGS = 1 << 3  # are tags balanced?
 
 
 def Validate(contents, flags, counters):
     # type: (str, int, Counters) -> None
 
-    no_special_tags = bool(flags & NO_SPECIAL_TAGS)
-    lx = htm8.Lexer(contents,
-                    no_special_tags=no_special_tags,
-                    no_ambiguous_slash=True)
+    lx = htm8.Lexer(contents, no_ambiguous_slash=True)
     tokens = []
     start_pos = 0
     tag_stack = []
@@ -69,12 +60,9 @@ def Validate(contents, flags, counters):
 
             if flags & BALANCED_TAGS:
                 tag_name = lx.CanonicalTagName()
-                if flags & NO_SPECIAL_TAGS:
+                # e.g. <meta> is considered self-closing, like <meta/>
+                if tag_name not in VOID_ELEMENTS:
                     tag_stack.append(tag_name)
-                else:
-                    # e.g. <meta> is considered self-closing, like <meta/>
-                    if tag_name not in VOID_ELEMENTS:
-                        tag_stack.append(tag_name)
 
             counters.max_tag_stack = max(counters.max_tag_stack,
                                          len(tag_stack))
@@ -104,85 +92,6 @@ def Validate(contents, flags, counters):
                          start_pos=start_pos)
 
     counters.num_tokens += len(tokens)
-
-
-def ToXml(htm8_str):
-    # type: (str) -> str
-
-    # TODO:
-    # 1. Lex it
-    # 2. < & > must be escaped
-    #    a. in raw data
-    #    b. in quoted strings
-    # 3. <script> turned into CDATA
-    # 4. void tags turned into self-closing tags
-    # 5. case-sensitive tag matching - not sure about this
-
-    f = StringIO()
-    out = Output(htm8_str, f)
-
-    lx = Lexer(htm8_str)
-
-    pos = 0
-    while True:
-        tok_id, end_pos = lx.Read()
-
-        if tok_id == h8_id.Invalid:
-            raise LexError('ToXml() got invalid token', htm8_str, pos)
-        if tok_id == h8_id.EndOfStream:
-            break
-
-        if tok_id in (h8_id.RawData, h8_id.CharEntity, h8_id.HexChar,
-                      h8_id.DecChar):
-            out.PrintUntil(end_pos)
-        elif tok_id in (h8_id.StartTag, h8_id.StartEndTag):
-            all_attrs = lx.AllAttrsRawSlice()
-            for name_start, name_end, equal_end, v, val_start, val_end in all_attrs:
-                if v == attr_value_e.Missing:  # <a missing>
-                    out.PrintUntil(name_end)
-                    out.Print('=""')
-                elif v == attr_value_e.Empty:  # <a empty=>
-                    out.PrintUntil(equal_end)
-                    out.Print('""')
-                elif v == attr_value_e.Unquoted:  # <a foo=bar>
-                    # Because we disallow ", we can just surround with quotes
-                    out.PrintUntil(val_start)
-                    out.Print('"')
-                    out.PrintUntil(val_end)
-                    out.Print('"')
-
-                #val_lexer.Reset(val_start, val_end)
-                pass
-                # TODO: get the kind of string
-                #
-                # Quoted:   we need to replace & with &amp; and < with &lt;
-                #           note > is not allowed
-                # Unquoted: right now, we can just surround with double quotes
-                #           because we don't allow any bad chars
-                # Empty   : add "", so empty= becomes =""
-                # Missing : add ="", so missing becomes missing=""
-
-            tag_name = lx.CanonicalTagName()
-            if tok_id == h8_id.StartTag and tag_name in VOID_ELEMENTS:
-                # TODO: instead of closing >, print />
-                pass
-
-        elif tok_id == h8_id.BadAmpersand:
-            #out.SkipTo(pos)
-            out.Print('&amp;')
-            out.SkipTo(end_pos)
-
-        elif tok_id == h8_id.BadGreaterThan:
-            #out.SkipTo(pos)
-            out.Print('&gt;')
-            out.SkipTo(end_pos)
-        else:
-            out.PrintUntil(end_pos)
-
-        pos = end_pos
-
-    out.PrintTheRest()
-    return f.getvalue()
 
 
 class Counters(object):
@@ -221,7 +130,7 @@ def main(argv):
 
         return 0
 
-    elif action in ('lex-htm8', 'parse-htm8', 'parse-xml'):
+    elif action in ('lex-htm8', 'parse-htm8'):
 
         errors = []
         counters = Counters()
@@ -229,8 +138,6 @@ def main(argv):
         flags = 0
         if action.startswith('parse-'):
             flags |= BALANCED_TAGS
-        if action == 'parse-xml':
-            flags |= NO_SPECIAL_TAGS
 
         i = 0
         for line in sys.stdin:

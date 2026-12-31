@@ -3,43 +3,44 @@ in_progress: yes
 default_highlighter: oils-sh
 ---
 
-HTM8 - An Easy Subset of HTML5, With Some Errors
+HTM8 - An HTML5 Subset that Allows Fast and Correct Processing
 =================================
 
-HTM8 is a data language, which is part of J8 Notation:
+Goals:
 
-- It's a subset of HTML5, so there are **Syntax Errors**
-  - It's "for humans"
-  - `<li><li>` example
-- It's Easy
-  - Easy to Implement - ~700 lines of regular languages and Python
-  - And thus Easy to Remember, for users
-  - Runs Efficiently - you don't have to materialize a big DOM tree, which
-    causes many allocations
-- Convertible to XML?
-  - without allocations, with a `sed`-like transformation!
-  - low level lexing and matching
-- Ambitious
-  - zero-alloc whitelist-based HTML filter for user content
-  - zero-alloc browser and CSS-style content queries
+- Efficiently implement Oils doc processing in the **pull style**.
+  - The SAX interface is awkward because you "lose the stack" (Python's HTMLParser)
+  - DOM interfaces allocate too much.
+  - The pull interface is natural.  It's also close to "zero allocation" in
+    many cases.
+  - Our doc toolchain has many stages (TOC generation, syntax highlighting,
+    split into "help cards", etc.).  So we want to write "doc pipelines" with
+    many passes, which are still fast.
+- Easy to remember for humans
+  - Unlike HTML5, HTM8 has **syntax errors**.  For example, this is a bug: `<li><li>`
+  - There is a fixed list of tags to remember, like `htm8_util.VOID_ELEMENTS`
+- Easy to implement
+  - ~700 lines of regular languages and Python.  It's basically the "Oils
+    style" of parsing.
+- Implementing correct safety algorithms for HTM8 should be easier than for
+  HTML5:
+  - Contextual auto-escaping like Go's html/template - WITHOUT parser differentials
+  - An efficient filter for user-generated HTML, e.g. what Github and Stack
+    Overflow do
 
-Currently, all of Oils docs are parsed and processed with it.
+Currently, all of Oils docs are parsed and processed with it.  We would like to
+"lift it up" into an API for YSH users.
 
-We would like to "lift it up" into an API for YSH users.
+Other:
 
-<!--
+- Zero-alloc CSS-style queries?
 
-TODO: 99.9% of HTML documents from CommonCrawl should be convertible to XML,
-and then validated by an XML parser
+TODO:
 
-- lxml - this is supposed to be high quality
-
-- Python stdlib uses expat - https://libexpat.github.io/
-
-- Gah it's this huge thing, 8K lines: https://github.com/libexpat/libexpat/blob/master/expat/lib/xmlparse.c
-  - do they have the billion laughs bug?
-
--->
+- Test the "Fixed point" of "browser serialization of DOM"
+- Add the "tree regex grammar" that enforces `<table><tbody>` and such
+- Canonicalizer, respecting whitespace for `<pre> <textarea>` etc.
+- Whitespace-insensitive differ
 
 <div id="toc">
 </div> 
@@ -55,10 +56,10 @@ and then validated by an XML parser
 HTML5 doesn't have the notion of self-closing tags.  Instead, it silently ignores
 the trailing `/`.
 
-We are bringing it back for human, because we think it's too hard for people to
-remember the 16 void elements.
+We are bringing it back for humans, because we think it's too hard for people
+to remember the 16 void elements.
 
-And lack of balanced bugs causes visual bugs that are hard to debug.  It would
+And unbalanced tags cause visual bugs that are hard to debug.  It would
 be better to get an error **earlier**.
 
 ### Attributes - Quotes optional
@@ -71,8 +72,8 @@ be better to get an error **earlier**.
 1. Double Quoted `<a href="foo">`
 1. Single Quoted `<a href='foo'>`
 
-Note: `<a href=/>` is disallowed because it's ambiguous.  Use `<a href="/">` or
-`<a href=/ >` or `<a href= />`.
+Note: `<a href=/>` is is ambiguous, and can be rejected with
+`no_ambiguous_slash`.
 
 ### Text - Regular or CDATA
 
@@ -101,15 +102,13 @@ tags.
 1. `&#xff;` - hex
 
 
-### Comments - HTML or XML
+### HTML comments
 
 1. `<!-- -->`
-1. `<? ?>` (XML processing instruction)
 
-### Declarations - HTML or XML
+### Declarations
 
 - `<!DOCTYPE html>` from HTML5
-- `<?xml version= ... ?>` from XML - this is a comment / processing instruction
 
 ## Special Rules For Specific HTML Tags
 
@@ -128,21 +127,12 @@ Note: we still have CDATA for compatibility.
 
 ### Notes on Leniency
 
-Angle brackets:
-
-- `<a foo="<">` is allowed, but `<a foo=">">` is disallowed
-- `<p> 4>3 </p>` is allowed, but `<p> 4<3 </p>` is disallowed
-
-This makes lexing the top-level structure easier.
-
 - unescaped `&` is allowed, unlike XML
   - it's very common in `<a href="?foo=42&bar=99">`
   - It's lexed as BadAmpersand, in case you want to fix it for XML.  Although
     we don't do that for < and > consistently.
 
 ### What are some examples of syntax errors?
-
-- HTM8 tags must be balanced to convert them to XML
 
 - `<script></SCRIPT>` isn't matched
   - the begin and end tags must match exactly, like `<SCRipt></SCRipt>`
@@ -174,7 +164,7 @@ and we have
 
 - CDATA `<script>`
   - TODO: we need a test case for `</script>` in a string literal?
-- Foreign `<math> <svg>` - XML rules
+- Foreign `<math> <svg>`  - XML syntax
 
 ## Under the Hood - Regular Languages, Algebraic Data Types
 
@@ -198,24 +188,6 @@ Using re2c as the "choice" primitive.
 1. NAME lexer
 1. Begin VALUE lexer
 1. Quoted value lexer - for decoding `<a href="&amp;">`
-
-## XML Parsing Mode
-
-- Set `NO_SPECIAL_TAGS` - get rid of special cases fo `<script>` and `<style>`
-
-Conflicts between HTML5 and XML:
-
-- In XML, `<source>` is like any tag, and must be closed,
-- In HTML, `<source>` is a VOID tag, and must NOT be closedlike any tag, and must be closed,
-
-- In XML, `<script>` and `<style>` don't have special treatment
-- In HTML, they do
-
-- The header is different - `<!DOCTYPE html>` vs.  `<?xml version= ... ?>`
-
-- HTML: `<a empty= missing>` is two attributes
-- right now we don't handle `<a empty = "missing">` as a single attribute
-  - that is valid XML, so should we handle it?
 
 ## Algorithms
 
@@ -248,7 +220,6 @@ TODO:
   - lex both levels
   - match tags - this is the level for value.Htm8Frag?
 - sed-like
-  - convert to XML!
   - sed-like replacement of DOM Tree or element - e.g. Oils TOC 
 - Structured
   - convert to DOMTree
@@ -262,23 +233,6 @@ TODO:
 ### Emitting HTM8 as HTML5
 
 Just emit it!  This always works, by design.
-
-### Converting to XML
-
-- Add quotes to unquoted attributes
-  - single and double quotes stay the same?
-- Quote special chars - in text, and inside single- and double-quoted attr values
-  - & BadAmpersand -> `&amp;`
-  - < BadLessThan -> `&lt;`
-  - > BadGreaterTnan -> `&gt;`
-- `<script>` and `<style>`
-  - either add `<![CDATA[`
-  - or simply escape their values with `&amp; &lt;`
-- what to do about case-insensitive tags?
-  - maybe you can just normalize them
-  - because we do strict matching
-- Maybe validate any other declarations, like `<!DOCTYPE foo>`
-- Add XML header `<?xml version=>`, remove `<!DOCTYPE html>`
 
 ## Related
 

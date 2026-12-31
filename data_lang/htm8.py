@@ -4,10 +4,6 @@ TODO
 
 - maybe we can use a better CSS selector abstraction
 
-Features:
-
-- work on ToXml() test cases?  This is another test of attribute lexing
-
 Docs:
 
 - Copy all errors into doc/ref/chap-errors.md
@@ -159,28 +155,18 @@ CHAR_LEX = [
 ]
 
 HTM8_LEX = CHAR_LEX + [
-    # TODO: CommentBegin, ProcessingBegin, CDataBegin could have an additional
-    # action associated with them?  The ending substring
+    # TODO: CommentBegin could have an additional action associated with it?
+    # The ending substring
     (r'<!--', h8_id.CommentBegin),
 
-    # Processing instruction are used for the XML header:
-    # <?xml version="1.0" encoding="UTF-8"?>
-    # They are technically XML-only, but in HTML5, they are another kind of
-    # comment:
+    # The only declaration in HTML5 is <!DOCTYPE html>, which is
+    # case-insensitive.
     #
-    #   https://developer.mozilla.org/en-US/docs/Web/API/ProcessingInstruction
-    #
-    (r'<\?', h8_id.ProcessingBegin),
-    # Not necessary in HTML5, but occurs in XML
-    (r'<!\[CDATA\[', h8_id.CDataBegin),  # <![CDATA[
-
-    # Markup declarations
-    # - In HTML5, there is only <!DOCTYPE html>
-    # - XML has 4 more declarations: <!ELEMENT ...> ATTLIST ENTITY NOTATION
-    #   - these seem to be part of DTD
-    #   - it's useful to skip these, and be able to parse the rest of the document
-    # - Note: < is allowed?
-    (r'<! [^>\x00]+ >', h8_id.Decl),
+    # HTM8 is not XML, so these are all errors:
+    # - <?xml ?> and other processing instructions
+    # - <![CDATA[ ]]>, which HTML5 only allows inside <svg> and <math>
+    # - DTD declarations like <!ELEMENT>
+    (r'<! [Dd][Oo][Cc][Tt][Yy][Pp][Ee] [^>\x00]* >', h8_id.Decl),
 
     # Tags
     # Notes:
@@ -270,19 +256,16 @@ class Lexer(object):
                  s,
                  left_pos=0,
                  right_pos=-1,
-                 no_special_tags=False,
                  no_ambiguous_slash=False):
-        # type: (str, int, int, bool, bool) -> None
+        # type: (str, int, int, bool) -> None
         """
         Args:
-          no_special_tags: for XML, <script> and <style> aren't special
           no_ambiguous_slash: <img src=/> is an error, rather than
             src="/", as in HTML5
         """
         self.s = s
         self.pos = left_pos
         self.right_pos = len(s) if right_pos == -1 else right_pos
-        self.no_special_tags = no_special_tags
         self.no_ambiguous_slash = no_ambiguous_slash
 
         # string -> compiled regex pattern object
@@ -311,7 +294,7 @@ class Lexer(object):
 
         assert self.pos < self.right_pos, self.pos
 
-        if self.search_state is not None and not self.no_special_tags:
+        if self.search_state is not None:
             # TODO: case-insensitive search for </SCRIPT> <SCRipt> ?
             #
             # Another strategy: enter a mode where we find ONLY the end tag
@@ -346,20 +329,6 @@ class Lexer(object):
                     if pos == -1:
                         raise LexError('Unterminated <!--', self.s, self.pos)
                     return h8_id.Comment, pos + 3  # -->
-
-                if tok_id == h8_id.ProcessingBegin:
-                    pos = self.s.find('?>', self.pos)
-                    if pos == -1:
-                        raise LexError('Unterminated <?', self.s, self.pos)
-                    return h8_id.Processing, pos + 2  # ?>
-
-                if tok_id == h8_id.CDataBegin:
-                    pos = self.s.find(']]>', self.pos)
-                    if pos == -1:
-                        # unterminated <![CDATA[
-                        raise LexError('Unterminated <![CDATA[', self.s,
-                                       self.pos)
-                    return h8_id.CData, pos + 3  # ]]>
 
                 if tok_id == h8_id.TagBegin:
                     tok_id, end_pos = self._ReadAttrs(m.end())

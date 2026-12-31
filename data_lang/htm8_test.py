@@ -246,13 +246,13 @@ class ToTextTest(unittest.TestCase):
         self.assertEqual('\xce\xbc \xce\xbb \xf0\x9f\xa4\xa6', t)
 
 
-def ValidTokenList(s, no_special_tags=False):
+def ValidTokenList(s):
     # type: (str, bool) -> List[Tuple[h8_id_t, int]]
     """A wrapper that can be more easily translated to C++.  Doesn't use iterators."""
 
     start_pos = 0
     tokens = []
-    lx = htm8.Lexer(s, no_special_tags=no_special_tags)
+    lx = htm8.Lexer(s)
     while True:
         tok_id, end_pos = lx.Read()
         tokens.append((tok_id, end_pos))
@@ -265,10 +265,10 @@ def ValidTokenList(s, no_special_tags=False):
     return tokens
 
 
-def Lex(h, no_special_tags=False):
+def Lex(h):
     # type: (str, bool) -> List[Tuple[int, int]]
     print(repr(h))
-    tokens = ValidTokenList(h, no_special_tags=no_special_tags)
+    tokens = ValidTokenList(h)
     start_pos = 0
     for tok_id, end_pos in tokens:
         frag = h[start_pos:end_pos]
@@ -312,20 +312,6 @@ class LexerTest(unittest.TestCase):
             ],
             tokens)
 
-    def testProcessingInstruction(self):
-        # type: () -> None
-        # <?xml ?> header
-        h = 'hi <? err ?>'
-        tokens = Lex(h)
-
-        self.assertEqual(
-            [
-                (h8_id.RawData, 3),
-                (h8_id.Processing, 12),  # <? err ?>
-                (h8_id.EndOfStream, 12),
-            ],
-            tokens)
-
     def testScriptStyle(self):
         # type: () -> None
         h = '''
@@ -347,39 +333,6 @@ class LexerTest(unittest.TestCase):
         # Test case matching
         tokens = Lex(h.replace('script', 'scrIPT'))
         self.assertEqual(expected, tokens)
-
-    def testScriptStyleXml(self):
-        # type: () -> None
-        h = 'hi <script src=""> &lt; </script>'
-        # XML mode
-        tokens = Lex(h, no_special_tags=True)
-
-        self.assertEqual(
-            [
-                (h8_id.RawData, 3),
-                (h8_id.StartTag, 18),  # <script>
-                (h8_id.RawData, 19),  # space
-                (h8_id.CharEntity, 23),  # </script>
-                (h8_id.RawData, 24),  # \n
-                (h8_id.EndTag, 33),  # \n
-                (h8_id.EndOfStream, 33),  # \n
-            ],
-            tokens)
-
-    def testCData(self):
-        # type: () -> None
-
-        # from
-        # /home/andy/src/languages/Python-3.11.5/Lib/test/xmltestdata/c14n-20/inC14N4.xml
-        h = '<compute><![CDATA[value>"0" && value<"10" ?"valid":"error"]]></compute>'
-        tokens = Lex(h)
-
-        self.assertEqual([
-            (h8_id.StartTag, 9),
-            (h8_id.CData, 61),
-            (h8_id.EndTag, 71),
-            (h8_id.EndOfStream, 71),
-        ], tokens)
 
     def testEntity(self):
         # type: () -> None

@@ -150,21 +150,6 @@ test-wwz() {
   popd
 }
 
-find-xml() {
-  time find ~ -iname '*.xml' | tee _tmp/xml-files.txt
-}
-
-test-other-xml() {
-  # 6 errors, relating to value='<' in some Python testdata files, which seems invalid
-  time cat _tmp/xml-files.txt | $REPO_ROOT/$0 htm8-tool parse-xml
-}
-
-test-repo-xml() {
-  # OK these parse
-  time find . -name '_chroot' -a -prune -o -name '*.xml' -a -print \
-    | $REPO_ROOT/$0 htm8-tool parse-xml
-}
-
 test-repo-html() {
   time find . -name '*.html' | $REPO_ROOT/$0 htm8-tool parse-htm8
 }

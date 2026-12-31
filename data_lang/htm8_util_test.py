@@ -26,7 +26,7 @@ class LexerTest(unittest.TestCase):
 
         from data_lang.htm8_test import Lex
 
-        for s, _ in VALID_LEX:
+        for s in VALID_LEX:
             tokens = Lex(s)
             print()
 
@@ -41,6 +41,11 @@ INVALID_LEX = [
     'a < b',
     '<!-- unfinished comment',
     '<? unfinished processing',
+
+    # HTM8 isn't XML
+    '<?xml version="1.0"?>',
+    '<![CDATA[ x ]]>',
+    '<!ELEMENT br EMPTY>',
     '</div bad=attr> <a> <b>',
 
     # not allowed, but 3 > 4 is allowed
@@ -49,23 +54,19 @@ INVALID_LEX = [
     '<STYLEz><</STYLEz>',
 ]
 
-SKIP = 0
-UNCHANGED = 1
-
 VALID_LEX = [
-    # TODO: convert these to XML
-    ('<foo></foo>', UNCHANGED),
-    ('<foo x=y></foo>', '<foo x="y"></foo>'),
-    #('<foo x="&"></foo>', '<foo x="&amp;"></foo>'),
-    ('<foo x="&"></foo>', ''),
+    '<foo></foo>',
+    '<foo x=y></foo>',
+    #'<foo x="&"></foo>',
+    '<foo x="&"></foo>',
 
     # Allowed with BadAmpersand
-    ('<p> x & y </p>', '<p> x &amp; y </p>'),
+    '<p> x & y </p>',
 
     # No ambiguity
-    ('<img src=/ >', '<img src="/" >'),
-    ('<img src="/">', UNCHANGED),
-    ('<img src=foo/ >', '<img src="foo/" >'),
+    '<img src=/ >',
+    '<img src="/">',
+    '<img src=foo/ >',
 ]
 
 INVALID_PARSE = [
@@ -87,72 +88,64 @@ INVALID_ATTR_LEX = [
 ]
 
 VALID_PARSE = [
-    ('<!DOCTYPE html>\n', ''),
-    ('<!DOCTYPE>', ''),
+    '<!DOCTYPE html>\n',
+    '<!DOCTYPE>',
 
     # empty strings
-    ('<p x=""></p>', UNCHANGED),
-    ("<p x=''></p>", UNCHANGED),
-    ('<self-closing a="b" />', UNCHANGED),
+    '<p x=""></p>',
+    "<p x=''></p>",
+    '<self-closing a="b" />',
 
-    # We could also normalize CDATA?
-    # Note that CDATA has an escaping problem: you need to handle it ]]> with
-    # concatenation.  It just "pushes the problem around".
-    # So I think it's better to use ONE kind of escaping, which is &lt;
-    ('<script><![CDATA[ <wtf> >< ]]></script>', UNCHANGED),
+    # Inside <script>, <![CDATA[ is just text
+    '<script><![CDATA[ <wtf> >< ]]></script>',
 
     # allowed, but 3 < 4 is not allowed
-    ('<a> 3 > 4 </a>', '<a> 3 &gt; 4 </a>'),
+    '<a> 3 > 4 </a>',
     # allowed, like HTML5
-    ('<p x="3 < 4"></p>', ''),
-    ('<p x="3 > 4"></p>', ''),
-    ("<p x='3 > 4'></p>", ''),
-    ('<a href=">"></a>', ''),
-    ('<b><a href="foo">link</a></b>', UNCHANGED),
+    '<p x="3 < 4"></p>',
+    '<p x="3 > 4"></p>',
+    "<p x='3 > 4'></p>",
+    '<a href=">"></a>',
+    '<b><a href="foo">link</a></b>',
 
     # TODO: should be self-closing
-    #('<meta><a></a>', '<meta/><a></a>'),
-    ('<meta><a></a>', ''),
+    #'<meta><a></a>',
+    '<meta><a></a>',
 
     # no attribute
-    ('<button disabled></button>', '<button disabled=""></button>'),
-    ('<button disabled=></button>', '<button disabled=""></button>'),
-    ('<button disabled= ></button>', '<button disabled= ""></button>'),
+    '<button disabled></button>',
+    '<button disabled=></button>',
+    '<button disabled= ></button>',
 
     # single quoted is pretty common
-    ("<a href='single'></a>", ''),
+    "<a href='single'></a>",
 
     # Conceding to reality - I used these myself
-    ('<a href=ble.sh></a>', '<a href="ble.sh"></a>'),
-    ('<a href=foo.html></a>', '<a href="foo.html"></a>'),
-    ('<foo x="&"></foo>', ''),
+    '<a href=ble.sh></a>',
+    '<a href=foo.html></a>',
+    '<foo x="&"></foo>',
 
     # caps
-    ('<foo></FOO>', ''),
-    ('<Foo></fOO>', ''),
+    '<foo></FOO>',
+    '<Foo></fOO>',
 
     # capital VOID tag
-    ('<META><a></a>', ''),
-    ('<script><</script>', ''),
+    '<META><a></a>',
+    '<script><</script>',
     # matching
-    ('<SCRipt><</SCRipt>', ''),
-    ('<SCRIPT><</SCRIPT>', ''),
-    ('<STYLE><</STYLE>', ''),
+    '<SCRipt><</SCRipt>',
+    '<SCRIPT><</SCRIPT>',
+    '<STYLE><</STYLE>',
     #'<SCRipt><</script>',
 
     # Regression test from blog
-    ('<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>',
-     '')
+    '<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>'
 
     # Note: Python HTMLParser.py does DYNAMIC compilation of regex with re.I
     # flag to handle this!  Gah I want something faster.
     #'<script><</SCRIPT>',
 
     # TODO: Test <svg> and <math> ?
-]
-
-VALID_XML = [
-    '<meta></meta>',
 ]
 
 INVALID_TAG_LEX = [
@@ -188,35 +181,10 @@ class ValidateTest(unittest.TestCase):
     def testValid(self):
         # type: () -> None
         counters = htm8_util.Counters()
-        for s, _ in VALID_PARSE:
+        for s in VALID_PARSE:
             print('HTML5 %r' % s)
             htm8_util.Validate(s, htm8_util.BALANCED_TAGS, counters)
             #print('HTML5 attrs %r' % counters.debug_attrs)
-
-    def testValidXml(self):
-        # type: () -> None
-        counters = htm8_util.Counters()
-        for s in VALID_XML:
-            print('XML %r' % s)
-            htm8_util.Validate(
-                s, htm8_util.BALANCED_TAGS | htm8_util.NO_SPECIAL_TAGS,
-                counters)
-            #print('XML attrs %r' % counters.debug_attrs)
-
-
-class XmlTest(unittest.TestCase):
-
-    def testValid(self):
-        # type: () -> None
-        counters = htm8_util.Counters()
-        for h, expected_xml in VALID_LEX + VALID_PARSE:
-            actual = htm8_util.ToXml(h)
-            if expected_xml == UNCHANGED:  # Unchanged
-                self.assertEqual(h, actual)
-            elif expected_xml == '':  # Skip
-                pass
-            else:
-                self.assertEqual(expected_xml, actual)
 
 
 if __name__ == '__main__':

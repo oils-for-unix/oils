@@ -6,10 +6,8 @@ module htm8
   h8_id =
     Decl 
 
-    # CommentBegin, ProcessingBegin, CDataBegin are "pseudo-tokens", not visible
+    # CommentBegin is a "pseudo-token", not visible
   | Comment | CommentBegin 
-  | Processing | ProcessingBegin
-  | CData | CDataBegin
     # TagBegin is <a, before Lexer._ReadAttrs() finds the end of the tag, and
     # whether it's a StartTag or StartEndTag
   | TagBegin
