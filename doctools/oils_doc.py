@@ -347,12 +347,36 @@ class PygmentsPlugin(_Plugin):
         out.Print(highlighted)
 
 
-def SimpleHighlightCode(s):
-    # type: (str) -> str
-    """Simple highlighting for test/shell-vs-shell.sh."""
+class PreBlock(object):
+    """A <pre> block, which usually has <code> in it.
 
-    f = StringIO()
-    out = htm8.Output(s, f)
+    Positions:
+
+        <pre><code class="language-sh">echo hi</code></pre>
+        ^    ^                         ^      ^            ^
+        |    inner_start      code_start      code_end     pre_end
+        pre_start
+    """
+
+    def __init__(self, pre_start, inner_start):
+        # type: (int, int) -> None
+        self.pre_start = pre_start  # the < of <pre>
+        self.inner_start = inner_start  # right after <pre>
+        self.pre_end = -1  # right after </pre>
+
+        # If <pre> is immediately followed by <code>
+        self.code_start = -1  # right after <code>
+        self.code_end = -1  # the < of </code>
+        self.css_class = None  # type: Optional[str]  # <code class="...">
+
+        # Is it exactly <pre><code>...</code></pre>?
+        self.only_code = False
+
+
+def FindPreBlocks(s):
+    # type: (str) -> List[PreBlock]
+    """Find <pre> blocks, and the <code> blocks right inside them."""
+    blocks = []  # type: List[PreBlock]
     lx = htm8.Lexer(s)
 
     pos = 0
@@ -361,22 +385,52 @@ def SimpleHighlightCode(s):
         if tok_id == h8_id.EndOfStream:
             break
         if tok_id == h8_id.Invalid:
-            raise htm8.LexError('SimpleHighlightCode() got invalid token', s,
-                                pos)
+            raise htm8.LexError('FindPreBlocks() got invalid token', s, pos)
 
         if tok_id == h8_id.StartTag and lx.TagNameEquals('pre'):
-            pre_start_pos = pos
-            out.PrintUntil(end_pos)
+            b = PreBlock(pos, end_pos)
+            pos = end_pos
 
-            _, end_pos = lx.ReadUntilEndTag('pre')
+            tok_id, end_pos = lx.Read()
+            if tok_id == h8_id.Invalid:
+                raise htm8.LexError('FindPreBlocks() got invalid token', s,
+                                    pos)
 
-            # Using ShPromptPlugin because it does the comment highlighting we want!
-            plugin = ShPromptPlugin(s, pre_start_pos, end_pos)
-            plugin.PrintHighlighted(out)
+            if tok_id == h8_id.StartTag and lx.TagNameEquals('code'):
+                b.css_class = lx.GetAttrRaw('class')
+                b.code_start = end_pos
+                b.code_end, pos = lx.ReadUntilEndTag('code')
 
-            out.SkipTo(end_pos)
+                tok_id, end_pos = lx.Read()
+                b.only_code = (tok_id == h8_id.EndTag and
+                               lx.TagNameEquals('pre'))
+
+            if not (tok_id == h8_id.EndTag and lx.TagNameEquals('pre')):
+                _, end_pos = lx.ReadUntilEndTag('pre')
+            b.pre_end = end_pos
+
+            blocks.append(b)
 
         pos = end_pos
+
+    return blocks
+
+
+def SimpleHighlightCode(s):
+    # type: (str) -> str
+    """Simple highlighting for test/shell-vs-shell.sh."""
+
+    f = StringIO()
+    out = htm8.Output(s, f)
+
+    for b in FindPreBlocks(s):
+        out.PrintUntil(b.inner_start)
+
+        # Using ShPromptPlugin because it does the comment highlighting we want!
+        plugin = ShPromptPlugin(s, b.pre_start, b.pre_end)
+        plugin.PrintHighlighted(out)
+
+        out.SkipTo(b.pre_end)
 
     out.PrintTheRest()
 
@@ -405,128 +459,73 @@ def HighlightCode(s, default_highlighter, debug_out=None):
 
     f = StringIO()
     out = htm8.Output(s, f)
-    lx = htm8.Lexer(s)
 
-    pos = 0
-    while True:
-        tok_id, end_pos = lx.Read()
-        if tok_id == h8_id.EndOfStream:
-            break
-        if tok_id == h8_id.Invalid:
-            raise htm8.LexError('HighlightCode() got invalid token', s, pos)
+    for b in FindPreBlocks(s):
+        if b.code_start == -1:  # <pre> without <code>
+            continue
 
-        if tok_id == h8_id.StartTag and lx.TagNameEquals('pre'):
-            pre_start_pos = pos
-            pos = end_pos
+        css_class = b.css_class
+        chapter = None  # type: Optional[str]
 
-            tok_id, end_pos = lx.Read()
-            if tok_id == h8_id.EndOfStream:
-                break
-            if tok_id == h8_id.Invalid:
-                raise htm8.LexError('HighlightCode() got invalid token', s,
-                                    pos)
+        if css_class is None:
+            if default_highlighter is None:
+                continue
+            # oil-sh for compatibility
+            if default_highlighter not in ('sh-prompt', 'oils-sh', 'oil-sh'):
+                raise RuntimeError('Unknown default highlighter %r' %
+                                   default_highlighter)
+            # Using ShPromptPlugin because it does the comment highlighting
+            # we want!
+            plugin = ShPromptPlugin(s, b.code_start, b.code_end)  # type: _Plugin
 
-            if tok_id == h8_id.StartTag and lx.TagNameEquals('code'):
+        elif not css_class.startswith('language'):
+            continue
 
-                css_class = lx.GetAttrRaw('class')
-                code_start_pos = end_pos
+        elif css_class in ('language-none', 'language-ysh'):
+            # Allow ```none.  TODO: Write a YSH syntax highlighter.
+            continue
 
-                if css_class is None:
-                    slash_code_left, end_pos = lx.ReadUntilEndTag('code')
+        elif css_class in ('language-sh-prompt', 'language-oil-sh',
+                           'language-oils-sh'):
+            plugin = ShPromptPlugin(s, b.code_start, b.code_end)
 
-                    if default_highlighter is not None:
-                        # TODO: Refactor this to remove duplication with
-                        # language-{sh-prompt,oil-sh} below
+        elif css_class.startswith('language-chapter-links-'):
+            m = CSS_CLASS_RE.match(css_class)
+            assert m is not None, css_class
 
-                        # oil-sh for compatibility
-                        if default_highlighter in ('sh-prompt', 'oils-sh',
-                                                   'oil-sh'):
-                            out.PrintUntil(code_start_pos)
+            chapter, num_str = m.groups()
+            if num_str is not None:
+                linkify_stop_col = int(num_str)
+            else:
+                linkify_stop_col = -1
 
-                            # Using ShPromptPlugin because it does the comment highlighting
-                            # we want!
-                            plugin = ShPromptPlugin(s, code_start_pos,
-                                                    slash_code_left)
-                            plugin.PrintHighlighted(out)
+            plugin = HelpTopicsPlugin(s, b.code_start, b.code_end, chapter,
+                                      linkify_stop_col)
 
-                            out.SkipTo(slash_code_left)
-                        else:
-                            raise RuntimeError(
-                                'Unknown default highlighter %r' %
-                                default_highlighter)
+        else:  # language-*: Use Pygments
+            if pygments is None:
+                continue
 
-                elif css_class.startswith('language'):
-                    slash_code_left, end_pos = lx.ReadUntilEndTag('code')
+            # We REMOVE the original <pre><code> because Pygments gives you a
+            # <pre> already
+            assert b.only_code, s[b.pre_start:b.pre_end]
 
-                    if css_class == 'language-none':
-                        # Allow ```none
-                        pass
+            lang = css_class[len('language-'):]
+            out.PrintUntil(b.pre_start)
+            PygmentsPlugin(s, b.code_start, b.code_end,
+                           lang).PrintHighlighted(out)
+            out.SkipTo(b.pre_end)
+            out.Print('<!-- done pygments -->\n')
+            continue
 
-                    elif css_class in ('language-sh-prompt', 'language-oil-sh',
-                                       'language-oils-sh'):
-                        # Here's we're KEEPING the original <pre><code>
-                        # Print everything up to and including <pre><code language="...">
-                        out.PrintUntil(code_start_pos)
+        # Here we KEEP the original <pre><code>, and replace what's inside
+        out.PrintUntil(b.code_start)
+        block_debug_info = plugin.PrintHighlighted(out)
+        out.SkipTo(b.code_end)
 
-                        plugin = ShPromptPlugin(s, code_start_pos,
-                                                slash_code_left)
-                        plugin.PrintHighlighted(out)
-
-                        out.SkipTo(slash_code_left)
-
-                    elif css_class == 'language-ysh':
-                        # TODO: Write an Oil syntax highlighter.
-                        pass
-
-                    elif css_class.startswith('language-chapter-links-'):
-                        m = CSS_CLASS_RE.match(css_class)
-                        assert m is not None, css_class
-
-                        #log('%s GROUPS %s', css_class, m.groups())
-                        chapter, num_str = m.groups()
-                        if num_str is not None:
-                            linkify_stop_col = int(num_str)
-                        else:
-                            linkify_stop_col = -1
-
-                        out.PrintUntil(code_start_pos)
-
-                        plugin = HelpTopicsPlugin(s, code_start_pos,
-                                                  slash_code_left, chapter,
-                                                  linkify_stop_col)
-
-                        block_debug_info = plugin.PrintHighlighted(out)
-
-                        # e.g. these are links to cmd-lang within a block in toc-ysh
-                        chap_block = {
-                            'to_chap': chapter,
-                            'lines': block_debug_info
-                        }
-                        debug_out.append(chap_block)
-
-                        out.SkipTo(slash_code_left)
-
-                    elif pygments is not None:  # language-*: Use Pygments
-                        # We REMOVE the original <pre><code> because
-                        # Pygments gives you a <pre> already
-
-                        # We just read closing </code>, and the next one
-                        # should be </pre>.
-                        tok_id, end_pos = lx.Read()
-                        assert tok_id == h8_id.EndTag, tok_id
-                        assert lx.TagNameEquals('pre'), lx.CanonicalTagName()
-
-                        out.PrintUntil(pre_start_pos)
-
-                        lang = css_class[len('language-'):]
-                        plugin = PygmentsPlugin(s, code_start_pos,
-                                                slash_code_left, lang)
-                        plugin.PrintHighlighted(out)
-
-                        out.SkipTo(end_pos)
-                        f.write('<!-- done pygments -->\n')
-
-        pos = end_pos
+        if chapter is not None:
+            # e.g. these are links to cmd-lang within a block in toc-ysh
+            debug_out.append({'to_chap': chapter, 'lines': block_debug_info})
 
     out.PrintTheRest()
 
@@ -537,61 +536,21 @@ def ExtractCode(s, f):
     # type: (str, IO[str]) -> None
     """Print code blocks to a plain text file.
 
-    So we can at least validate the syntax.
-
-    Similar to the algorithm code above:
-
-    1. Collect what's inside <pre><code> ...
-    2. Decode &amp; -> &,e tc. and return it
+    So we can at least validate the syntax.  We decode &amp; -> & etc.
     """
-    out = htm8.Output(s, f)
-    lx = htm8.Lexer(s)
-
     block_num = 0
-    pos = 0
-    while True:
-        tok_id, end_pos = lx.Read()
-        if tok_id == h8_id.EndOfStream:
-            break
-        if tok_id == h8_id.Invalid:
-            raise htm8.LexError('ExtractCode() got invalid token', s, pos)
+    for b in FindPreBlocks(s):
+        # Skip code blocks that look like ```foo
+        # Usually we use 'oil-sh' as the default_highlighter, and all those
+        # code blocks should be extracted.  TODO: maybe this should be
+        # oil-language?
+        if b.code_start == -1 or b.css_class is not None:
+            continue
 
-        if tok_id == h8_id.StartTag and lx.TagNameEquals('pre'):
-            pos = end_pos
-
-            tok_id, end_pos = lx.Read()
-            if tok_id == h8_id.EndOfStream:
-                break
-            if tok_id == h8_id.Invalid:
-                raise htm8.LexError('ExtractCode() got invalid token', s, pos)
-
-            if tok_id == h8_id.StartTag and lx.TagNameEquals('code'):
-
-                css_class = lx.GetAttrRaw('class')
-                # Skip code blocks that look like ```foo
-                # Usually we use 'oil-sh' as the default_highlighter, and
-                # all those code blocks should be extracted.  TODO: maybe
-                # this should be oil-language?
-                if css_class is None:
-                    code_start_pos = end_pos
-
-                    out.SkipTo(code_start_pos)
-                    out.Print('# block %d' % block_num)
-                    out.Print('\n')
-
-                    slash_code_left, end_pos = lx.ReadUntilEndTag('code')
-
-                    text = htm8.ToText(s, code_start_pos, slash_code_left)
-                    out.SkipTo(slash_code_left)
-
-                    out.Print(text)
-                    out.Print('\n')
-
-                    block_num += 1
-
-        pos = end_pos
-
-    #out.PrintTheRest()
+        f.write('# block %d\n' % block_num)
+        f.write(htm8.ToText(s, b.code_start, b.code_end))
+        f.write('\n')
+        block_num += 1
 
 
 class ShellSession(object):

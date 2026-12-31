@@ -1,6 +1,7 @@
 #!/usr/bin/env python2
 from __future__ import print_function
 
+import cStringIO
 import sys
 import unittest
 
@@ -103,6 +104,52 @@ class OilsDocTest(unittest.TestCase):
         # assert there's no double escaping
         self.assert_('hi &gt; out.txt' in h, h)
         #print(h)
+
+
+
+class FindPreBlocksTest(unittest.TestCase):
+
+    def testFindPreBlocks(self):
+        # type: () -> None
+        h = M('''
+        <pre>plain</pre>
+        <pre><code>one</code></pre>
+        <pre><code class="language-sh">two</code>
+        </pre>
+        ''')
+        blocks = oils_doc.FindPreBlocks(h)
+        self.assertEqual(3, len(blocks))
+
+        b = blocks[0]
+        self.assertEqual('<pre>plain</pre>', h[b.pre_start:b.pre_end])
+        self.assertEqual(-1, b.code_start)
+
+        b = blocks[1]
+        self.assertEqual('one', h[b.code_start:b.code_end])
+        self.assertEqual(None, b.css_class)
+        self.assertEqual(True, b.only_code)
+
+        b = blocks[2]
+        self.assertEqual('two', h[b.code_start:b.code_end])
+        self.assertEqual('language-sh', b.css_class)
+        self.assertEqual(False, b.only_code)  # whitespace before </pre>
+        self.assertEqual('</pre>', h[b.pre_end - 6:b.pre_end])
+
+    def testExtractCode(self):
+        # type: () -> None
+        h = M('''
+        <pre><code>echo &lt;hi&gt;</code></pre>
+        <pre><code class="language-ysh">skipped</code></pre>
+        <pre><code>ls</code></pre>
+        ''')
+        f = cStringIO.StringIO()
+        oils_doc.ExtractCode(h, f)
+        self.assertEqual(M('''
+        # block 0
+        echo <hi>
+        # block 1
+        ls
+        '''), f.getvalue())
 
 
 if __name__ == '__main__':
