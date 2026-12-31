@@ -43,6 +43,8 @@
  * Dir pages have .dir-page instead of .file-body.  It has the .listing of dirs
  * and files, then #readme (DIR_BODY_T).
  *
+ * Image pages have .image-page, with the <img> (IMAGE_BODY_T).
+ *
  * Markdown pages also have <span id="source"> first in the body, and the
  * view switch.
  *
@@ -320,6 +322,14 @@ td {
 .dir-page {
   max-width: 64em;
   margin: 0 auto;
+}
+
+/* Image pages: IMAGE_BODY_T.  A big image shrinks to fit the window. */
+.image-page {
+  padding: 1em;
+}
+.image-page img {
+  max-width: 100%;
 }
 
 /* The total in the top bar, apart from the breadcrumb */

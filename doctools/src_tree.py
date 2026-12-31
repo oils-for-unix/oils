@@ -357,8 +357,18 @@ DIR_BODY_T = T("""\
 """,
                default_formatter='html')
 
+# An image's page shows it, with the same top bar as other pages.  The image
+# is copied next to its page, as foo.png and foo.png.html.
+IMAGE_BODY_T = T("""\
+<div class="image-page">
+  <img src="{name|html-attr-value}" alt="{name}">
+</div>
+""",
+                 default_formatter='html')
+
 FILE_GROUP = {'BODY': FILE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 DIR_GROUP = {'BODY': DIR_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
+IMAGE_GROUP = {'BODY': IMAGE_BODY_T, 'NAV': wild_report.NAV_TEMPLATE}
 
 
 def _TopBarLinks(opts, relative_url_prefix, rel_path=None):
@@ -454,6 +464,14 @@ def _WriteFilePage(rel_path, html_frag, summary, root_node, opts, out_f):
     out_f.write(PAGE_T.expand(data, group=FILE_GROUP))
 
 
+def _MakeParentDir(path):
+    # type: (str) -> None
+    try:
+        os.makedirs(os.path.dirname(path))
+    except OSError:
+        pass  # it exists
+
+
 def WriteFilePages(in_f, out_dir, root_node, opts, counts_f=sys.stdout):
     # type: (IO[str], str, DirNode, Any, IO[str]) -> None
     """Write a page for each file, and a row of COUNTS_TSV_HEADER for each.
@@ -467,11 +485,7 @@ def WriteFilePages(in_f, out_dir, root_node, opts, counts_f=sys.stdout):
             raise RuntimeError('%r has no row in plan.tsv' % rel_path)
         if attrs['raw']:
             out_path = os.path.join(out_dir, rel_path)
-            try:
-                os.makedirs(os.path.dirname(out_path))
-            except OSError:
-                pass
-
+            _MakeParentDir(out_path)
             shutil.copyfile(rel_path, out_path)
 
             file_size = os.path.getsize(rel_path)
@@ -479,12 +493,7 @@ def WriteFilePages(in_f, out_dir, root_node, opts, counts_f=sys.stdout):
                 float(file_size) / 1000)
         else:
             html_out = os.path.join(out_dir, rel_path + '.html')
-
-            try:
-                os.makedirs(os.path.dirname(html_out))
-            except OSError:
-                pass
-
+            _MakeParentDir(html_out)
             with open(html_out, 'w') as out_f:
                 _WriteFilePage(rel_path, html_frag, summary, root_node, opts,
                                out_f)
@@ -499,6 +508,33 @@ def WriteFilePages(in_f, out_dir, root_node, opts, counts_f=sys.stdout):
         print('\t'.join(row), file=counts_f)
 
     log('Wrote %d file pages', i)
+
+
+def WriteImagePages(in_f, out_dir, opts, counts_f=sys.stdout):
+    # type: (IO[str], str, Any, IO[str]) -> None
+    """Copy each image on in_f, write a page that shows it, and a row of
+    COUNTS_TSV_HEADER with 0 lines.
+
+    micro_syntax doesn't read images, so this replaces WriteFilePages() for
+    them.
+    """
+    i = 0
+    for line in in_f:
+        rel_path = line.rstrip('\n')
+        out_path = os.path.join(out_dir, rel_path)
+        _MakeParentDir(out_path)
+        shutil.copyfile(rel_path, out_path)
+
+        data = _PageData(opts, rel_path, rel_path,
+                         '../' * rel_path.count('/'), ['src-tree.css'], True)
+        data['name'] = os.path.basename(rel_path)
+        with open(out_path + '.html', 'w') as out_f:
+            out_f.write(PAGE_T.expand(data, group=IMAGE_GROUP))
+        i += 1
+
+        print('\t'.join([rel_path, '0', '0']), file=counts_f)
+
+    log('Wrote %d image pages', i)
 
 
 class DirNode:
@@ -570,6 +606,15 @@ def FileAttrs(root_node, rel_path):
 # with the whole tree: a Markdown page links to a raw file differently.
 MAX_RENDER_BYTES = 200 * 1000
 
+# Images are never raw: each one gets a page that shows it.  src-tree.sh
+# classify sends the same extensions to WriteImagePages().
+IMAGE_EXTS = ('.png', '.jpg', '.jpeg')
+
+
+def IsImage(path):
+    # type: (str) -> bool
+    return path.lower().endswith(IMAGE_EXTS)
+
 # plan.tsv: what we do with each file, decided before highlighting, from its
 # metadata.  Written by WritePlanTsv() and read by MakePlanTree().
 PLAN_TSV_HEADER = ['path', 'raw']
@@ -585,7 +630,7 @@ def WritePlanTsv(in_f, out_f):
     print('\t'.join(PLAN_TSV_HEADER), file=out_f)
     for line in in_f:
         path = line.rstrip('\n')
-        raw = os.path.getsize(path) > MAX_RENDER_BYTES
+        raw = not IsImage(path) and os.path.getsize(path) > MAX_RENDER_BYTES
         print('\t'.join([path, '1' if raw else '0']), file=out_f)
 
 
@@ -849,6 +894,11 @@ def main(argv):
             MakePlanTree(f, root_node)
 
         WriteFilePages(sys.stdin, out_dir, root_node, opts)
+
+    elif action == 'write-image-pages':
+        # stdin: paths of images, stdout: rows of counts.tsv
+        out_dir = argv[2]
+        WriteImagePages(sys.stdin, out_dir, opts)
 
     elif action == 'write-dir-pages':
         plan_tsv = argv[2]

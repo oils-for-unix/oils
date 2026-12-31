@@ -73,7 +73,8 @@ classify() {
   local base_dir=${1:-$BASE_DIR}
 
   while read -r path; do
-    case $path in
+    # Lower case, so *.png matches foo.PNG
+    case ${path,,} in
       */here-doc.test.sh|*/posix.test.sh|*/gold/complex-here-docs.sh|*/07-unterminated-here-doc.sh)
         # Plain text since they can have invalid here docs
         #
@@ -98,7 +99,7 @@ classify() {
       *.asdl)
         echo "$path" >& $asdl
         ;;
-      *.R)
+      *.r)
         echo "$path" >& $R
         ;;
       *.js)
@@ -116,6 +117,10 @@ classify() {
       *.txt)
         echo "$path" >& $txt
         ;;
+      # Same as IMAGE_EXTS in src_tree.py, which doesn't make them raw
+      *.png|*.jpg|*.jpeg)
+        echo "$path" >& $image
+        ;;
       *)
         echo "$path" >& $other
     esac
@@ -129,6 +134,7 @@ classify() {
        {md}>$base_dir/md.txt \
        {yaml}>$base_dir/yaml.txt \
        {txt}>$base_dir/txt.txt \
+       {image}>$base_dir/image.txt \
        {other}>$base_dir/other.txt
 
   # Other
@@ -163,6 +169,11 @@ all-html-to-files() {
       | src-tree-py write-file-pages $plan_tsv $out_dir "$@"
     log ''
   done
+
+  # micro_syntax doesn't read images
+  log '=== image ==='
+  src-tree-py write-image-pages $out_dir "$@" < $base_dir/image.txt
+  log ''
 }
 
 check-is-utf8() {
@@ -257,11 +268,10 @@ publish-oils() {
 tree-manifest() {
   local dir=$1
 
+  # Dirs are pruned, so find doesn't walk them.  Files are filtered below.
   local -a query=(
        -name '.git' -a -prune
-
-    # no encrypted files
-    -o -name '*.age' -a -prune
+    -o -name '__pycache__' -a -prune
 
     # don't count oils.DEPS
     -o -name '*.DEPS' -a -prune
@@ -277,7 +287,11 @@ tree-manifest() {
     # print relative path
     -o -type f -a -printf '%P\n'
   )
-  find $dir "${query[@]}"
+
+  # Filter files by extension:
+  # .age - encrypted secrets
+  # .pyc -  Python bytecode.
+  find $dir "${query[@]}" | egrep -v '\.(age|pyc)$'
 }
 
 highlight-other-tree() {
@@ -322,6 +336,16 @@ highlight-other-tree() {
   popd > /dev/null
 
   echo "Wrote $out_dir"
+}
+
+highlight-oilshell-deploy() {
+  ### A tree with PNG and JPG files, for testing.  Faster than highlight-pigloo
+  #
+  # The same tree is in ~/www/private/oils-for-unix/, but this one is at the
+  # top level.
+
+  highlight-other-tree ~/scratch/oils-for-unix/oilshell.org__deploy \
+    ~/www/private/oilshell.org__deploy
 }
 
 highlight-pigloo() {

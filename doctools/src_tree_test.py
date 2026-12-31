@@ -86,14 +86,17 @@ class SrcTreeTest(unittest.TestCase):
         try:
             small = os.path.join(tmp, 'small.py')
             big = os.path.join(tmp, 'big.py')
+            big_image = os.path.join(tmp, 'big.PNG')
             with open(small, 'w') as f:
                 f.write('x = 1\n')
-            with open(big, 'w') as f:
-                f.write('#' * (src_tree.MAX_RENDER_BYTES + 1))
+            for path in [big, big_image]:
+                with open(path, 'w') as f:
+                    f.write('#' * (src_tree.MAX_RENDER_BYTES + 1))
 
             out_f = cStringIO.StringIO()
             src_tree.WritePlanTsv(
-                cStringIO.StringIO(small + '\n' + big + '\n'), out_f)
+                cStringIO.StringIO('\n'.join([small, big, big_image]) + '\n'),
+                out_f)
         finally:
             shutil.rmtree(tmp)
 
@@ -102,6 +105,8 @@ class SrcTreeTest(unittest.TestCase):
 
         self.assertEqual({'raw': False}, src_tree.FileAttrs(root, small))
         self.assertEqual({'raw': True}, src_tree.FileAttrs(root, big))
+        # An image always gets a page
+        self.assertEqual({'raw': False}, src_tree.FileAttrs(root, big_image))
         self.assertEqual(None, src_tree.FileAttrs(root, 'no/such/file'))
 
 

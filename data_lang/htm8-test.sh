@@ -5,7 +5,6 @@
 #
 # TODO:
 #
-# - htm8.py should use one-pass algorithm
 # - micro-syntax should check all errors
 #   - with tests
 #   - and then download CommonCrawl data set?
@@ -23,12 +22,6 @@
 #   - there is also the separate --storable-state option
 #   - because this can be used queries that don't allocate
 # - I may also want to do this with JSON
-#
-# Features:
-# - Are there special rules for <svg> and <math>?
-# - Do we need to know about <textarea> <pre>?  Those don't have the same
-#   whitespace rules
-
 
 REPO_ROOT=$(cd "$(dirname $0)/.."; pwd)
 
