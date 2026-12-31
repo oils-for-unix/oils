@@ -3,7 +3,8 @@
 
 - Parse the HTML
 - insert a TOC
-- <pstrip> hack - this is obsolete with ul-table?
+- <pstrip> hack - This is obsolete with ul-table, but old oilshell.org blog
+  posts use it.
 - Expand $xref links
 - Highlight code blocks
 
@@ -93,6 +94,37 @@ def _IsDivWithId(lx, css_id):
     # type: (htm8.Lexer, str) -> bool
     """Is the tag exactly <div id="css_id">, with no other attributes?"""
     return lx.TagNameEquals('div') and lx.AllAttrsRaw() == [('id', css_id)]
+
+
+def RemovePStrip(html_str):
+    # type: (str) -> str
+    """Remove <p><pstrip> and </pstrip></p>, keeping the text inside.
+
+    When we embed CommonMark in an HTML block, the text becomes a <p>
+    paragraph, which adds margins:
+
+        <td>
+
+        **Markdown** text       ->   <td>
+                                     <p><strong>Markdown</strong> text</p>
+        </td>                        </td>
+
+    The <p> makes each table row taller.
+
+    The hack is to wrap the text in <pstrip>, and then remove both tags here:
+
+        <td>
+
+        <pstrip>**Markdown** text</pstrip>    ->   <td>
+                                                   <strong>Markdown</strong> text
+        </td>                                      </td>
+
+    Old blog posts on oilshell.org use this in <td> and <div>.  New docs should
+    use ul-table, which doesn't have this problem.
+    """
+    html_str = html_str.replace('<p><pstrip>', '')
+    html_str = html_str.replace('</pstrip></p>', '')
+    return html_str
 
 
 def FindHeadings(html_str):
@@ -412,10 +444,7 @@ def Render(
 
         html = ul_table.RemoveComments(html)
 
-        # Hack for allowing tables without <p> in cells, which CommonMark seems
-        # to require?
-        html = html.replace('<p><pstrip>', '')
-        html = html.replace('</pstrip></p>', '')
+        html = RemovePStrip(html)
 
         try:
             html = ul_table.ReplaceTables(html)

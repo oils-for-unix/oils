@@ -106,7 +106,6 @@ class OilsDocTest(unittest.TestCase):
         #print(h)
 
 
-
 class FindPreBlocksTest(unittest.TestCase):
 
     def testFindPreBlocks(self):
@@ -144,7 +143,8 @@ class FindPreBlocksTest(unittest.TestCase):
         ''')
         f = cStringIO.StringIO()
         oils_doc.ExtractCode(h, f)
-        self.assertEqual(M('''
+        self.assertEqual(
+            M('''
         # block 0
         echo <hi>
         # block 1

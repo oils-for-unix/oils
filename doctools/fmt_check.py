@@ -53,8 +53,9 @@ def CheckBackticks(filename, s):
             tag = lx.CanonicalTagName()
             popped = tag_stack.pop()
             if tag != popped:
-                print('%s [WARN] Mismatched tag!' % _Location(filename, s, pos),
-                      'Expected </%s> but got </%s>' % (popped, tag))
+                print(
+                    '%s [WARN] Mismatched tag!' % _Location(filename, s, pos),
+                    'Expected </%s> but got </%s>' % (popped, tag))
 
         elif tok_id == h8_id.RawData:
             if len(tag_stack) == 0 or tag_stack[-1] in TEXT_TAGS:

@@ -6,6 +6,7 @@ import os
 import unittest
 
 from doctools import help_gen  # module under test
+from doctools.util import M
 
 
 class HelpGenTest(unittest.TestCase):
@@ -91,6 +92,23 @@ class HelpGenTest(unittest.TestCase):
 
             print()
             print()
+
+    def testHelpTopics(self):
+        # type: () -> None
+        h = M('''
+        <h2 id="front-end">
+          Front End <a class="group-link" href="chap-front-end.html">front-end</a>
+        </h2>
+        <pre><code class="language-chapter-links-front-end">  [Usage]  oils-usage
+        </code></pre>
+        <h2 id="other">Other</h2>
+        <pre><code class="language-chapter-links-other">x</code></pre>
+        ''')
+        # (section id, section name, block of text)
+        self.assertEqual([
+            ('front-end', 'Front End', '  [Usage]  oils-usage\n'),
+            ('other', 'Other', 'x'),
+        ], list(help_gen.HelpTopics(h)))
 
     def testSplitIntoCards(self):
         # type: () -> None

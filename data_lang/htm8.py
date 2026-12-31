@@ -252,11 +252,7 @@ _ATTR_SIZE = 5
 
 class Lexer(object):
 
-    def __init__(self,
-                 s,
-                 left_pos=0,
-                 right_pos=-1,
-                 no_ambiguous_slash=False):
+    def __init__(self, s, left_pos=0, right_pos=-1, no_ambiguous_slash=False):
         # type: (str, int, int, bool) -> None
         """
         Args:
@@ -485,20 +481,6 @@ class Lexer(object):
             return ''
         return self.s[start:self.attr_spans[j + 4]]
 
-    def AllAttrsRawSlice(self):
-        # type: () -> List[Tuple[int, int, int, attr_value_t, int, int]]
-        """All attributes, as tuples of positions, and the kind of value:
-
-          (name_start, name_end, equal_end, attr_value_t, val_start, val_end)
-        """
-        a = self.attr_spans
-        result = []  # type: List[Tuple[int, int, int, attr_value_t, int, int]]
-        for i in xrange(self.num_attrs):
-            j = i * _ATTR_SIZE
-            result.append((a[j], a[j + 1], a[j + 2], self.attr_kinds[i],
-                           a[j + 3], a[j + 4]))
-        return result
-
     def AllAttrsRaw(self):
         # type: () -> List[Tuple[str, str]]
         """All attributes, like [('class', 'foo'), ('href', '?a=1&amp;b=2')]
@@ -655,7 +637,6 @@ QUOTED_VALUE_LEX = CHAR_LEX + [
 ]
 
 QUOTED_VALUE_LEX_COMPILED = MakeLexer(QUOTED_VALUE_LEX)
-
 
 # Decoded by ToText()
 CHAR_ENTITY = {

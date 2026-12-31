@@ -1,7 +1,7 @@
 #!/usr/bin/env python2
 from __future__ import print_function
 
-from _devbuild.gen.htm8_asdl import h8_id, h8_id_t, h8_id_str, attr_value_e
+from _devbuild.gen.htm8_asdl import h8_id, h8_id_t, h8_id_str
 
 import unittest
 
@@ -164,7 +164,7 @@ class AttrTest(unittest.TestCase):
         lx = self._ReadTag('<a>')
         self.assertEqual([], lx.AllAttrsRaw())
 
-    def testAllAttrsRawSlice(self):
+    def testAttrValueSyntaxes(self):
         # type: () -> None
         h = '<p double="" single=\'\' empty= value missing empty2=>'
         lx = self._ReadTag(h)
@@ -176,23 +176,6 @@ class AttrTest(unittest.TestCase):
             ('empty2', ''),
         ], lx.AllAttrsRaw())
 
-        h = '<a x=1  y = "2">'
-        lx = self._ReadTag(h)
-        self.assertEqual([
-            (3, 4, 5, attr_value_e.Unquoted, 5, 6),
-            (8, 9, 12, attr_value_e.DoubleQuoted, 13, 14),
-        ], lx.AllAttrsRawSlice())
-
-        h = '<p double="" single=\'\' empty= value missing empty2=>'
-        lx = self._ReadTag(h)
-        kinds = [t[3] for t in lx.AllAttrsRawSlice()]
-        self.assertEqual([
-            attr_value_e.DoubleQuoted,
-            attr_value_e.SingleQuoted,
-            attr_value_e.Unquoted,
-            attr_value_e.Missing,
-            attr_value_e.Empty,
-        ], kinds)
 
 class ReadUntilTest(unittest.TestCase):
 

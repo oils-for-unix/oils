@@ -284,6 +284,24 @@ class RenderTest(unittest.TestCase):
             cmark._NextLineStart(html, dense_toc_pos), True)
         pprint(insertions)
 
+    def testRemovePStrip(self):
+        # type: () -> None
+        h = M('''
+        <div style="color: red">
+        <p><pstrip>Some <em>text</em></pstrip></p>
+        </div>
+        <p>A normal paragraph</p>
+        <p><pstrip>unclosed
+        ''')
+        self.assertEqual(
+            M('''
+        <div style="color: red">
+        Some <em>text</em>
+        </div>
+        <p>A normal paragraph</p>
+        unclosed
+        '''), cmark.RemovePStrip(h))
+
     def testLineStart(self):
         # type: () -> None
         s = M('''

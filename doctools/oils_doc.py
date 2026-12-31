@@ -476,7 +476,8 @@ def HighlightCode(s, default_highlighter, debug_out=None):
                                    default_highlighter)
             # Using ShPromptPlugin because it does the comment highlighting
             # we want!
-            plugin = ShPromptPlugin(s, b.code_start, b.code_end)  # type: _Plugin
+            plugin = ShPromptPlugin(s, b.code_start,
+                                    b.code_end)  # type: _Plugin
 
         elif not css_class.startswith('language'):
             continue

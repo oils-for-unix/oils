@@ -6,6 +6,8 @@ default_highlighter: oils-sh
 HTM8 - An HTML5 Subset that Allows Fast and Correct Processing
 =================================
 
+(Note: some parts edited by Claude.  TODO: Make this doc publishable.)
+
 Goals:
 
 - Efficiently implement Oils doc processing in the **pull style**.

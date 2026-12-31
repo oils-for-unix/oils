@@ -31,7 +31,6 @@ import pprint
 import re
 import sys
 
-
 from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
 from doctools import html_lib
