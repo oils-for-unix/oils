@@ -548,7 +548,8 @@ ref-check() {
 }
 
 fmt-check() {
-  PYTHONPATH=.:vendor doctools/fmt_check.py _release/VERSION/doc/ref/*.html
+  PYTHONPATH=.:vendor doctools/fmt_check.py \
+    _release/VERSION/doc/*.html _release/VERSION/doc/ref/*.html
 }
 
 

@@ -379,7 +379,7 @@ In summary, YSH has Perl-like conveniences with an `~` operator:
     }
 
 It also has an explicit and powerful Python-like API with the `search()` and
-leftMatch()` methods on strings.
+`leftMatch()` methods on strings.
 
     var m = s => search(pat, pos=8)  # start searching at a position
     if (m) {
