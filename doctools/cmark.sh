@@ -50,8 +50,6 @@ cmark-py() {
 }
 
 demo-ours() {
-  export PYTHONPATH=.
-
   echo '*hi*' | cmark-py
 
   # This translates to <code class="language-sh"> which is cool.
@@ -98,8 +96,6 @@ EOF
 
 demo-quirks() {
   ### Cases that came from writing ul-table
-
-  export PYTHONPATH=.
 
   cmark-py --common-mark <<'EOF'
 1. what `<table>`
@@ -166,8 +162,6 @@ EOF
 demo-htm8() {
   ### Cases that came from developing HTM8
 
-  export PYTHONPATH=.
-
   cmark-py --common-mark <<'EOF'
 [bash]($xref:bash)
 
@@ -180,8 +174,6 @@ EOF
 
 demo-quarto() {
   ### Cases that came from developing HTM8
-
-  export PYTHONPATH=.
 
   # Standard Markdown
   cmark-py --common-mark <<'EOF'

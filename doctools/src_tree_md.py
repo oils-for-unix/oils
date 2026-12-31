@@ -16,7 +16,7 @@ import urlparse
 
 from _devbuild.gen.htm8_asdl import h8_id
 from data_lang import htm8
-from vendor.typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from doctools import cmark
 from doctools import pipe_table_compat
@@ -29,7 +29,7 @@ from vendor import jsontemplate
 if TYPE_CHECKING:
     from doctools.src_tree import DirNode
 
-T = jsontemplate.Template
+T = jsontemplate.Template  # type: Any
 
 
 def _Lookup(root_node, path):
@@ -136,11 +136,12 @@ FRONT_MATTER_T = T("""\
 
 def FrontMatterTable(pairs):
     # type: (List[Tuple[str, str]]) -> str
-    return FRONT_MATTER_T.expand(
+    html = FRONT_MATTER_T.expand(
         {'pairs': [{
             'name': name,
             'value': value
-        } for name, value in pairs]})
+        } for name, value in pairs]})  # type: str
+    return html
 
 
 def Render(path,
@@ -165,11 +166,11 @@ def Render(path,
         md = pipe_table_compat.ToUlTable(md)
 
     front_matter = []  # type: List[Tuple[str, str]]
-    f = cStringIO.StringIO(md)
-    if f.readline().strip() == '---':
+    md_f = cStringIO.StringIO(md)
+    if md_f.readline().strip() == '---':
         try:
-            front_matter = split_doc.ParseFrontMatter(f)
-            md = f.read()
+            front_matter = split_doc.ParseFrontMatter(md_f)
+            md = md_f.read()
         except RuntimeError:
             pass  # not front matter, e.g. a horizontal rule
 

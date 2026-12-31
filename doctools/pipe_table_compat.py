@@ -17,7 +17,7 @@ from __future__ import print_function
 
 import re
 
-from vendor.typing import List
+from typing import List
 
 # A row of a table, like | a | b |.  4 spaces of indent is a code block, not a
 # table.

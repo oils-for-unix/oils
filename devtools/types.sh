@@ -162,9 +162,12 @@ check-doctools() {
     )
   else
     #local -a files=( doctools/help_gen.py )
-    local -a files=( doctools/ul_table.py doctools/oils_doc.py
-      doctools/help_gen.py doctools/cmark.py data_lang/htm8.py
-      data_lang/htm8_util.py )
+    local -a files=(
+      doctools/{cmark,doc_html,fmt_check,help_gen,html_head,html_lib}.py
+      doctools/{oils_doc,pipe_table_compat,ref_check,spelling,split_doc}.py
+      doctools/{src_outline,src_tree_md,ul_table,util}.py
+      data_lang/htm8.py data_lang/htm8_util.py
+    )
 
   fi
 

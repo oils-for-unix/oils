@@ -9,7 +9,7 @@ Because outside containers we don't have python2.
 from __future__ import print_function
 
 try:
-    import html
+    import html  # type: ignore
 except ImportError:
     # only for cgi.escape -> html.escape
     import cgi as html  # type: ignore
@@ -73,7 +73,7 @@ def Header(meta, f, draft_warning=False):
     f.write('''\
       <a href="/releases.html">all versions</a> |
       <a href="/">oils.pub</a>
-''' % meta)
+''')
 
     if draft_warning:
         f.write('''\

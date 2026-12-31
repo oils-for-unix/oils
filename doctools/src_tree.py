@@ -15,7 +15,7 @@ import os
 import shutil
 import sys
 
-from vendor.typing import Any, Dict, IO, Iterator, List, Optional
+from typing import Any, Dict, IO, Iterator, List, Optional
 
 from doctools.util import log
 from doctools import src_outline

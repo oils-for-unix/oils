@@ -8,10 +8,11 @@ import sys
 
 from doctools.util import log
 
-from typing import Any, Dict, List
+from typing import Any, Dict, IO, List
 
 
 def PrintTree(node, f, indent=0):
+    # type: (Any, IO[str], int) -> None
     """Print DocNode tree in make_help.py."""
     if node.attrs:
         a_str = ', '.join('%s=%s' % pair for pair in node.attrs)
@@ -36,7 +37,6 @@ def Check(all_toc_nodes, chap_tree):
     link_from = {}  # (filename, topic) -> implemented
     link_to = set()
 
-    section_check = collections.defaultdict(list)
     toc_topic_check = collections.defaultdict(list)
 
     #

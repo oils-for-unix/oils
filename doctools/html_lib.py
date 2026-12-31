@@ -33,7 +33,7 @@ def PrettyHref(s, preserve_anchor_case=False):
     # This is SIMILAR to what Github does, but there's no need to be 100%
     # compatible.
 
-    pretty = '-'.join(p for p in keep if p)
+    pretty = '-'.join(p for p in keep if p)  # type: str
     if not preserve_anchor_case:
         pretty = pretty.lower()
     return pretty

@@ -6,7 +6,7 @@ import json
 import optparse
 import re
 import sys
-from typing import List, Dict, IO, Tuple
+from typing import Any, List, Dict, IO, Tuple
 
 DATE_RE = re.compile(r'(\d\d\d\d) / (\d\d) / (\d\d)', re.VERBOSE)
 
@@ -45,7 +45,7 @@ def SplitDocument(default_vals, entry_f, meta_f, content_f, strict=False):
         raise RuntimeError("Document should start with --- (got %r)" %
                            first_line)
 
-    meta = {}
+    meta = {}  # type: Dict[str, Any]
 
     if first_line.strip() == '---':
         for name, value in ParseFrontMatter(entry_f):
@@ -118,6 +118,7 @@ def SplitDocument(default_vals, entry_f, meta_f, content_f, strict=False):
 
 
 def Options():
+    # type: () -> optparse.OptionParser
     p = optparse.OptionParser('split_doc.py [options] input_file out_prefix')
     # Like awk -v
     p.add_option(

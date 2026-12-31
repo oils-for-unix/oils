@@ -23,7 +23,7 @@ import re
 from data_lang import htm8
 from doctools import cmark
 from doctools import html_lib
-from vendor.typing import List, Set, Tuple
+from typing import List, Set, Tuple
 
 # A class or def.  SourceCodeOutline() uses the indent to show only top-level
 # defs and methods, not nested functions.

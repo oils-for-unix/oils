@@ -10,7 +10,7 @@ from __future__ import print_function
 
 import sys
 try:
-    import html
+    import html  # type: ignore
 except ImportError:
     # only for cgi.escape -> html.escape
     import cgi as html  # type: ignore
@@ -23,9 +23,16 @@ import optparse
 
 from doctools import doc_html
 
+# Don't import typing at runtime: this file runs under Python 3, and may run
+# under Python 2 without vendor/typing.py
+MYPY = False
+if MYPY:
+    from typing import Any, IO, List, Optional
+
 
 # Python library.  Also see doctools/doc_html.py.
 def Write(f, title, css_urls=None, js_urls=None):
+    # type: (IO[str], str, Optional[List[str]], Optional[List[str]]) -> None
     css_urls = css_urls or []
     js_urls = js_urls or []
 
@@ -52,17 +59,8 @@ def Write(f, title, css_urls=None, js_urls=None):
 ''')
 
 
-    # Not used now
-def HtmlHead(title, css_urls=None, js_urls=None):
-    if cStringIO:
-        f = cStringIO.StringIO()
-    else:
-        f = io.BytesIO()
-    Write(f, title, css_urls=css_urls, js_urls=js_urls)
-    return f.getvalue()
-
-
 def main(argv):
+    # type: (List[str]) -> None
     p = optparse.OptionParser('html_head.py FLAGS? CSS_JS*')
     p.add_option('-t',
                  '--title',
@@ -72,8 +70,8 @@ def main(argv):
     opts, argv = p.parse_args(argv[1:])
 
     # Make it easier to use from shell scripts
-    css_urls = []
-    js_urls = []
+    css_urls = []  # type: List[str]
+    js_urls = []  # type: List[str]
     for arg in argv:
         i = arg.rfind('?')  # account for query param
         if i != -1:

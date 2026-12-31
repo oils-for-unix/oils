@@ -15,8 +15,6 @@ readonly REPO_ROOT
 source build/common.sh  # log
 source build/dev-shell.sh  # python2
 
-export PYTHONPATH=.
-
 src-tree-py() {
   # Absolute paths, since highlight-other-tree runs this in another repo
   PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/doctools/src_tree.py "$@"

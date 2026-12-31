@@ -9,9 +9,10 @@ from collections import Counter
 import optparse
 import re
 import sys
+import typing
 
 from doctools.util import log
-from typing import Iterator
+from typing import IO, Iterator, List
 
 
 def SplitWords(contents):
@@ -37,12 +38,14 @@ def SplitWords(contents):
 
 
 def WordList(f):
+    # type: (IO[str]) -> Iterator[str]
     for line in f:
         # no special characters allowed
         yield line.strip()
 
 
 def Options():
+    # type: () -> optparse.OptionParser
     """Returns an option parser instance."""
     p = optparse.OptionParser()
     p.add_option('--known-words',
@@ -59,6 +62,7 @@ def Options():
 
 
 def main(argv):
+    # type: (List[str]) -> None
     o = Options()
     opts, argv = o.parse_args(argv[1:])
 
@@ -72,7 +76,7 @@ def main(argv):
     elif action == 'check':
         word_files = argv[1:]
 
-        d = Counter()
+        d = Counter()  # type: typing.Counter[str]
 
         for path in word_files:
             with open(path) as f:
