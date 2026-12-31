@@ -14,6 +14,12 @@ except ImportError:
     # only for cgi.escape -> html.escape
     import cgi as html  # type: ignore
 
+# Don't import typing at runtime: html_head.py runs under Python 3, and may run
+# under Python 2 without vendor/typing.py
+MYPY = False
+if MYPY:
+    from typing import Any, Dict, IO
+
 # Used by html_head.py
 JS_FMT = '<script type="text/javascript" src="%s"></script>\n'
 
@@ -21,6 +27,7 @@ CSS_FMT = '<link rel="stylesheet" type="text/css" href="%s" />\n'
 
 
 def Header(meta, f, draft_warning=False):
+    # type: (Dict[str, Any], IO[str], bool) -> None
     css_files = [x for x in meta['css_files'].split() if x]
 
     meta['css_links'] = ''.join(CSS_FMT % url for url in css_files)
@@ -107,6 +114,7 @@ def Header(meta, f, draft_warning=False):
 
 
 def Footer(meta, f):
+    # type: (Dict[str, Any], IO[str]) -> None
     f.write('''\
     <div id="build-timestamp">
       <i>Generated on %(build_timestamp)s</i>

@@ -324,8 +324,9 @@ def _MakeTocInsertionsDense(
         </div>
     """
 
-    heading_tree = []
-    current_h2 = None
+    # [(anchor_html, toc_href, [(anchor_html, toc_href), ...]), ...]
+    heading_tree = []  # type: List[Tuple[str, str, List[Tuple[str, str]]]]
+    current_h2 = None  # type: Optional[Tuple[str, str, List[Tuple[str, str]]]]
 
     insertions = []
 
@@ -410,7 +411,7 @@ def _ApplyInsertions(html, insertions, out_file):
 
 def Render(
         opts,  # type: Any
-        meta,  # type: Dict
+        meta,  # type: Dict[str, Any]
         in_file,  # type: IO[str]
         out_file,  # type: IO[str]
         use_fastlex=True,  # type: bool
@@ -440,7 +441,7 @@ def Render(
             with open(opts.code_block_output, 'w') as f:
                 f.write('# %s: code blocks extracted from Markdown/HTML\n\n' %
                         opts.code_block_output)
-                text = oils_doc.ExtractCode(html, f)
+                oils_doc.ExtractCode(html, f)
 
         html = ul_table.RemoveComments(html)
 
@@ -506,7 +507,7 @@ def Render(
     log('')
     log('*** Text Insertions:')
     for ins in insertions:
-        log(ins)
+        log('%s', ins)
 
     log('')
     log('*** Output:')
@@ -552,6 +553,7 @@ DEFAULT_META = {'body_css_class': 'width40'}
 
 
 def main(argv):
+    # type: (List[str]) -> None
     o = Options()
     opts, argv = o.parse_args(argv)
     assert all(tag.startswith('h') for tag in opts.toc_tags), opts.toc_tags

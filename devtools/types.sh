@@ -163,7 +163,8 @@ check-doctools() {
   else
     #local -a files=( doctools/help_gen.py )
     local -a files=( doctools/ul_table.py doctools/oils_doc.py
-      doctools/help_gen.py data_lang/htm8.py data_lang/htm8_util.py )
+      doctools/help_gen.py doctools/cmark.py data_lang/htm8.py
+      data_lang/htm8_util.py )
 
   fi
 
