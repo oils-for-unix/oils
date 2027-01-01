@@ -66,3 +66,5 @@ zulip-env.sh
 package-lock.json
 package.json
 node_modules/
+
+hufs/testdata/large-bin.mystery

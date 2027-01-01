@@ -709,7 +709,7 @@ def Options():
                  action='store_true',
                  default=False,
                  help='Convert pipe tables like | a | b | in Markdown '
-                 '(doctools/pipe_table_compat.py)')
+                 '(hufs/pipe_table_compat.py)')
 
     p.add_option('--git-url',
                  default='https://github.com/oilshell/oil/blob/master/%s',

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# Usage:
+#   hufs/testdata/run.sh <function name>
+
+set -o nounset
+set -o pipefail
+set -o errexit
+
+# This is checked in, so we see it in CI
+gen-small-bin() {
+  head --bytes 100 < /dev/urandom \
+    > hufs/testdata/small-bin.mystery
+}
+
+# DO NOT CHECK this in.
+gen-large-bin() {
+  head --bytes 500000 < /dev/urandom \
+    > hufs/testdata/large-bin.mystery
+}
+
+"$@"

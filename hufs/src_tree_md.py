@@ -21,7 +21,7 @@ from data_lang import htm8
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from doctools import cmark
-from doctools import pipe_table_compat
+from hufs import pipe_table_compat
 from doctools import split_doc
 from hufs import src_outline
 from doctools import util
@@ -170,7 +170,7 @@ def Render(path,
 
     Args:
       convert_pipe_tables: convert | a | b | tables, which cmark doesn't
-        support, with doctools/pipe_table_compat.py
+        support, with hufs/pipe_table_compat.py
       insert_toc: False to not insert a TOC, for pages with an outline
         sidebar
       toc_link: when insert_toc is False, link to this URL instead, e.g. the
