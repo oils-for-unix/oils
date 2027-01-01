@@ -58,7 +58,7 @@ def _Lookup(root_node, path):
 
 
 # Where a link to a file goes, by its action in plan.tsv.  See the table above
-# src_tree.PlanAction().
+# plan.PlanAction().
 PAGE_SUFFIX = {
     'index-html': '.html',
     'other-html': '',  # the copy is the page

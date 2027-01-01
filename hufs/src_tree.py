@@ -22,6 +22,7 @@ from hufs import src_outline
 from doctools import util
 from hufs import src_tree_md
 from doctools import html_head
+from hufs import plan
 from hufs import templates
 from test import wild_report
 from vendor import jsontemplate
@@ -425,74 +426,9 @@ def FileAttrs(root_node, rel_path):
     return node.files.get(parts[-1])
 
 
-# Source files bigger than this are copied, not highlighted, so the HTML
-# isn't huge.
-MAX_SOURCE_BYTES = 200 * 1000
-
-# src-tree.sh classify sends the same extensions to WriteImagePages()
-IMAGE_EXTS = ('.png', '.jpg', '.jpeg')
-
-HTML_EXTS = ('.html', '.htm')
-
-
-def IsImage(path):
-    # type: (str) -> bool
-    return path.lower().endswith(IMAGE_EXTS)
-
-
-def IsHtml(path):
-    # type: (str) -> bool
-    return path.lower().endswith(HTML_EXTS)
-
-# plan.tsv: what we do with each file, decided before highlighting, from its
-# metadata.  Written by WritePlanTsv() and read by MakePlanTree().
-PLAN_TSV_HEADER = ['path', 'size', 'action']
-
 # counts.tsv: what micro_syntax measured in each file.  Written by
 # WriteFilePages() and read by AddCounts().
 COUNTS_TSV_HEADER = ['path', 'num_lines', 'num_sig_lines']
-
-
-# What we do with each file.  The first rule that matches wins:
-#
-#   rule                action      we write                   links go to
-#   index.html          index-html  a copy at index.html.html  X.html
-#   *.html *.htm        other-html  a copy at X                X
-#   *.png *.jpg *.jpeg  image       a copy at X, a page X.html X.html
-#   > MAX_SOURCE_BYTES  big         a copy at X                X (raw link)
-#   otherwise           highlight   a page X.html              X.html
-#
-# HTML is copied as it is, so you browse it like any other web page, without
-# our top bar.  But the dir listing is index.html, so an index.html file is
-# copied to index.html.html, like the page of any other file.
-#
-# "links go to" is src_tree_md.PAGE_SUFFIX.  We decide before highlighting,
-# so every page can be written with the whole tree.
-
-
-def PlanAction(path, num_bytes):
-    # type: (str, int) -> str
-    """The action for a file, from the table above."""
-    if os.path.basename(path) == 'index.html':
-        return 'index-html'
-    if IsHtml(path):
-        return 'other-html'
-    if IsImage(path):
-        return 'image'
-    if num_bytes > MAX_SOURCE_BYTES:
-        return 'big'
-    return 'highlight'
-
-
-def WritePlanTsv(in_f, out_f):
-    # type: (IO[str], IO[str]) -> None
-    """Read a manifest of paths, and write plan.tsv: the action for each."""
-    print('\t'.join(PLAN_TSV_HEADER), file=out_f)
-    for line in in_f:
-        path = line.rstrip('\n')
-        num_bytes = os.path.getsize(path)
-        row = [path, str(num_bytes), PlanAction(path, num_bytes)]
-        print('\t'.join(row), file=out_f)
 
 
 def _ReadTsv(in_f, header):
@@ -517,7 +453,7 @@ def MakePlanTree(in_f, root_node):
     Dirs that have no files aren't in the tree.
     """
     n = 0
-    for path, size, action in _ReadTsv(in_f, PLAN_TSV_HEADER):
+    for path, size, action, _ in _ReadTsv(in_f, plan.PLAN_TSV_HEADER):
         UpdateNodes(root_node, path.split('/'), {
             'action': action,
             'num_bytes': int(size)
@@ -765,10 +701,6 @@ def main(argv):
         attrs_f = sys.stdout
         n = SpecFiles(pairs, attrs_f)
         log('%s: %s -> %s', os.path.basename(sys.argv[0]), in_path, out_path)
-
-    elif action == 'plan':
-        # stdin: manifest.txt, stdout: plan.tsv
-        WritePlanTsv(sys.stdin, sys.stdout)
 
     elif action == 'print-counts-header':
         # Before the rows that write-file-pages prints
