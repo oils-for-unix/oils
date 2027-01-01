@@ -73,6 +73,9 @@ the file is updated.  Search for related tests with `grep <feature> spec/*.test.
 - Make it work in Python first; then check the C++ translation with
   `ninja _bin/cxx-asan/osh` and `test/spec-cpp.sh run-file <name>`.
 - Keep diffs small and focused.
+- Disclose the files you write.  In a new file, put `(Written by Claude.)`, or
+  your agent's name, right after the short description at the top: in the
+  module docstring in Python, or the first comment in shell and C++.
 
 ## Lessons from Code Review
 
