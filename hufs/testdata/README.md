@@ -3,9 +3,10 @@ hufs testdata
 
 - HTML: hufs-test.html
 - Images
-  - PNG: grok-md-quoting.png, in honor of LLM's having problems with quoting,
+  - PNG: grok-md-quoting.png, in honor of LLMs having problems with quoting,
     just like people:
     <https://lobste.rs/s/jyoe2x/string_operations_are_evil_2025#c_gu0ycg>
+  - large PNG: hufs/testdata/run.sh gen-large-png: large.png
   - JPG: missing
 - small binary file: small-bin.mystery
 - large binary file

@@ -3,6 +3,8 @@
 //
 // Depends on ajax.js and table/table-sort.js.  The sort order is in the URL,
 // like #t:files=1d, so the back button and links work.
+//
+// (Written by Claude, based on other table-sort.js users.)
 
 var gUrlHash = new UrlHash(location.hash);
 var gTableStates = {};

@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 
+from hufs import plan
 from hufs import src_tree  # module under test
 
 
@@ -23,11 +24,11 @@ class SrcTreeTest(unittest.TestCase):
         root = src_tree.DirNode()
         n = src_tree.MakePlanTree(
             _Tsv([
-                src_tree.PLAN_TSV_HEADER,
-                ['README.md', '10', 'highlight'],
-                ['a/x.py', '200', 'highlight'],
-                ['a/b/big.py', '300000', 'big'],
-                ['a/b/name with spaces.sh', '4', 'highlight'],
+                plan.PLAN_TSV_HEADER,
+                ['README.md', '10', 'highlight', 'md'],
+                ['a/x.py', '200', 'highlight', 'py'],
+                ['a/b/big.py', '300000', 'big', 'py'],
+                ['a/b/name with spaces.sh', '4', 'highlight', 'shell'],
             ]), root)
         self.assertEqual(4, n)
 
@@ -68,10 +69,10 @@ class SrcTreeTest(unittest.TestCase):
                           cStringIO.StringIO('a/x.py lines=3\n'), root)
         # Missing a column
         self.assertRaises(RuntimeError, src_tree.MakePlanTree,
-                          _Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py']]), root)
+                          _Tsv([plan.PLAN_TSV_HEADER, ['a/x.py']]), root)
 
         src_tree.MakePlanTree(
-            _Tsv([src_tree.PLAN_TSV_HEADER, ['a/x.py', '3', 'highlight']]),
+            _Tsv([plan.PLAN_TSV_HEADER, ['a/x.py', '3', 'highlight', 'py']]),
             root)
         # Not in the plan
         self.assertRaises(
@@ -100,12 +101,12 @@ class SrcTreeTest(unittest.TestCase):
                     f.write('<p>hi</p>\n')
             for path in [big, big_image]:
                 with open(path, 'w') as f:
-                    f.write('#' * (src_tree.MAX_SOURCE_BYTES + 1))
+                    f.write('#' * (plan.MAX_SOURCE_BYTES + 1))
 
             out_f = cStringIO.StringIO()
-            src_tree.WritePlanTsv(
-                cStringIO.StringIO('\n'.join([small, big, big_image, page, index]) + '\n'),
-                out_f)
+            manifest = '\n'.join([small, big, big_image, page, index]) + '\n'
+            rows = list(plan.Plan(cStringIO.StringIO(manifest)))
+            plan.WritePlanTsv(rows, out_f)
         finally:
             shutil.rmtree(tmp)
 

@@ -19,4 +19,10 @@ gen-large-bin() {
     > hufs/testdata/large-bin.mystery
 }
 
+# DO NOT CHECK this in.  About 3 MB, bigger than MAX_IMAGE_BYTES, because it's
+# not compressed.
+gen-large-png() {
+  hufs/testdata/gen_png.py hufs/testdata/large.png
+}
+
 "$@"

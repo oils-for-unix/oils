@@ -20,6 +20,10 @@ src-tree-py() {
   PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/hufs/src_tree.py "$@"
 }
 
+plan-py() {
+  PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/hufs/plan.py "$@"
+}
+
 install-deps() {
   sudo apt-get install moreutils  # for isutf8
 }
@@ -65,112 +69,100 @@ sorted-files() {
 
 readonly BASE_DIR=_tmp/src-tree
 
-classify() {
-  ### Classify files on stdin
-  local base_dir=${1:-$BASE_DIR}
+# A TASK is a name like micro-syntax-py or image.  plan.py writes the paths
+# for each task to $work_dir/tasks/TASK.txt, and each task runs in its own
+# process.
 
-  while read -r path; do
-    # Lower case, so *.png matches foo.PNG
-    case ${path,,} in
-      */here-doc.test.sh|*/posix.test.sh|*/gold/complex-here-docs.sh|*/07-unterminated-here-doc.sh)
-        # Plain text since they can have invalid here docs
-        #
-        # TODO: make a style for *.test.sh?
-        echo "$path" >& $txt
-        ;;
+_task() {
+  ### Write the pages for the paths of one task.  stdout: rows of counts.tsv
+  local task=$1
+  local out_dir=$2
+  local work_dir=$3
+  shift 3  # Remaining args are flags for src_tree.py
 
-      # TODO: Fix BUG in micro-syntax: $(( 1 << i )) is confused for here doc!
-      *demo/sparse-array.sh)
-        echo "$path" >& $txt
-        ;;
+  local paths=$work_dir/tasks/$task.txt
 
-      *.cc|*.c|*.h)
-        echo "$path" >& $cpp
-        ;;
-      *.py|*.pyi|*.pgen2)  # pgen2 uses Python lexical syntax
-        echo "$path" >& $py
-        ;;
-      *.sh|*.bash|*.osh|*.ysh|configure|install|uninstall|*.yenv|*.ytab)
-        echo "$path" >& $shell
-        ;;
-      *.asdl)
-        echo "$path" >& $asdl
-        ;;
-      *.r)
-        echo "$path" >& $R
-        ;;
-      *.js)
-        echo "$path" >& $js
-        ;;
-      *.css)
-        echo "$path" >& $css
-        ;;
-      *.md)
-        echo "$path" >& $md
-        ;;
-      *.yml)
-        echo "$path" >& $yaml
-        ;;
-      *.txt)
-        echo "$path" >& $txt
-        ;;
-      # Same as IMAGE_EXTS in src_tree.py, whose action is 'image'
-      *.png|*.jpg|*.jpeg)
-        echo "$path" >& $image
-        ;;
-      *)
-        echo "$path" >& $other
-    esac
-  done {cpp}>$base_dir/cpp.txt \
-       {py}>$base_dir/py.txt \
-       {shell}>$base_dir/shell.txt \
-       {asdl}>$base_dir/asdl.txt \
-       {R}>$base_dir/R.txt \
-       {js}>$base_dir/js.txt \
-       {css}>$base_dir/css.txt \
-       {md}>$base_dir/md.txt \
-       {yaml}>$base_dir/yaml.txt \
-       {txt}>$base_dir/txt.txt \
-       {image}>$base_dir/image.txt \
-       {other}>$base_dir/other.txt
+  case $task in
+    image)
+      # micro_syntax doesn't read images
+      src-tree-py write-image-pages "$out_dir" "$@" < $paths
+      ;;
+    micro-syntax-*)
+      local lang=${task#micro-syntax-}
+      xargs -d $'\n' --no-run-if-empty -- \
+        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w < $paths \
+        | src-tree-py write-file-pages $work_dir/plan.tsv "$out_dir" "$@"
+      ;;
+    *)
+      die "Invalid task $task"
+      ;;
+  esac
+}
 
-  # Other
-  # .mk
-  # .re2c.txt - rename this one to .h
+_run-task() {
+  ### Run one task; xargs -P runs many at once
   #
-  # Just leave those un-highlighted for now
+  # Each task writes its own counts and log, so the output of parallel
+  # processes doesn't interleave.  It prints one line when it's done.
 
-  wc -l $base_dir/*.txt
+  local task=$1  # e.g. micro-syntax-py
+  local in_dir=$2
+  local out_dir=$3
+  local work_dir=$4
+  shift 4  # Remaining args are flags for src_tree.py
+
+  local counts=$work_dir/counts/$task.tsv
+  local log=$work_dir/logs/$task.log
+
+  # micro_syntax and src_tree.py read paths relative to the input dir
+  cd "$in_dir"
+
+  # A subshell, so we print the line below even if it calls die
+  if ( _task $task "$out_dir" $work_dir "$@" ) > $counts 2> $log; then
+    echo "$task: $(wc -l < $work_dir/tasks/$task.txt) files, log in $log" >&2
+  else
+    echo "$task: FAILED, see $log" >&2
+    return 1
+  fi
 }
 
 all-html-to-files() {
-  local out_dir=$1
-  local base_dir=$2
-  shift 2
+  ### Plan, then write the page of each file, with a process for each task
+
+  # Absolute paths, since the tasks cd to in_dir
+  local in_dir=$1  # the tree of files
+  local out_dir=$2  # the HTML tree
+  local work_dir=$3  # has manifest.txt, and gets the other files we write
+  shift 3
   # Remaining args are flags for src_tree.py, like --root-name
   #
-  # Writes $base_dir/plan.tsv.  stdout: counts.tsv, with a row for each file
+  # Writes $work_dir/plan.tsv and $work_dir/counts.tsv
 
-  # The action for each file, so every page can be written with the whole tree
-  local plan_tsv=$base_dir/plan.tsv
-  src-tree-py plan < $base_dir/manifest.txt > $plan_tsv
+  rm -r -f $work_dir/{tasks,counts,logs}
+  mkdir -p $work_dir/{tasks,counts,logs}
 
-  src-tree-py print-counts-header
+  # plan.tsv has the action for each file, so every page can be written with
+  # the whole tree.  tasks/TASK.txt has the paths for each task.
+  ( cd "$in_dir" && plan-py $work_dir < $work_dir/manifest.txt )
 
-  for lang in cpp py shell asdl R js css md yaml txt other; do
-    log "=== $lang ===" 
-
-    time cat $base_dir/$lang.txt \
-      | xargs -d $'\n' --no-run-if-empty -- \
-        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w \
-      | src-tree-py write-file-pages $plan_tsv $out_dir "$@"
-    log ''
+  local -a tasks=()
+  local path
+  for path in $work_dir/tasks/*.txt; do
+    tasks+=( $(basename $path .txt) )
   done
 
-  # micro_syntax doesn't read images
-  log '=== image ==='
-  src-tree-py write-image-pages $out_dir "$@" < $base_dir/image.txt
-  log ''
+  local num_jobs=${NUM_JOBS:-$(nproc)}
+  log "=== ${#tasks[@]} tasks, $num_jobs at a time ==="
+
+  printf '%s\n' "${tasks[@]}" \
+    | xargs -d $'\n' -P $num_jobs -I {} -- \
+      $REPO_ROOT/hufs/src-tree.sh \
+        _run-task {} "$in_dir" "$out_dir" $work_dir "$@"
+
+  # The tasks in a fixed order, so counts.tsv is the same every time
+  { src-tree-py print-counts-header
+    cat $work_dir/counts/*.tsv
+  } > $work_dir/counts.tsv
 }
 
 check-is-utf8() {
@@ -203,16 +195,12 @@ highlight-oils() {
   # Disable until moreutils is in our Soil CI images
   # check-is-utf8 $BASE_DIR/manifest.txt
 
-  # Figure file types
-  classify < $BASE_DIR/manifest.txt
-
-  local counts_tsv=$BASE_DIR/counts.tsv
-
-  time all-html-to-files $www_dir $BASE_DIR > $counts_tsv
+  time all-html-to-files $REPO_ROOT $REPO_ROOT/$www_dir $REPO_ROOT/$BASE_DIR
 
   # Now write index.html dir listings
   log "Writing dir pages to $www_dir"
-  time src-tree-py write-dir-pages $BASE_DIR/plan.tsv $counts_tsv $www_dir
+  time src-tree-py write-dir-pages $BASE_DIR/plan.tsv $BASE_DIR/counts.tsv \
+    $www_dir
 }
 
 soil-run() {
@@ -297,6 +285,8 @@ highlight-other-tree() {
   local out_dir=$2
   local root_name=${3:-$(basename "$repo_dir")}
 
+  repo_dir=$(cd "$repo_dir" && pwd)  # absolute, since the tasks cd to it
+
   hufs/micro-syntax.sh build opt
   echo
 
@@ -313,17 +303,16 @@ highlight-other-tree() {
   wc -l $work_dir/manifest.txt
   echo
 
-  classify $work_dir < $work_dir/manifest.txt
-
   local -a flags=(
     --web-prefix _web --root-name "$root_name" --git-url ''
     --nav-url .. --nav-anchor Up
     --convert-pipe-tables
   )
 
-  # micro_syntax and src_tree.py read paths relative to the repo
+  all-html-to-files "$repo_dir" "$out_dir" $work_dir "${flags[@]}"
+
+  # src_tree.py reads READMEs relative to the repo
   pushd "$repo_dir" > /dev/null
-  all-html-to-files "$out_dir" $work_dir "${flags[@]}" > $work_dir/counts.tsv
   src-tree-py write-dir-pages $work_dir/plan.tsv $work_dir/counts.tsv \
     "$out_dir" "${flags[@]}"
   popd > /dev/null
