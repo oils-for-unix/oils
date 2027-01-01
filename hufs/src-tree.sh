@@ -69,23 +69,28 @@ sorted-files() {
 
 readonly BASE_DIR=_tmp/src-tree
 
+# A TASK is a name like micro-syntax-py or image.  plan.py writes the paths
+# for each task to $work_dir/tasks/TASK.txt, and each task runs in its own
+# process.
+
 _task() {
-  ### Write the pages for the paths in a work list.  stdout: rows of counts.tsv
+  ### Write the pages for the paths of one task.  stdout: rows of counts.tsv
   local task=$1
-  local work=$2
+  local out_dir=$2
   local work_dir=$3
-  local out_dir=$4
-  shift 4  # Remaining args are flags for src_tree.py
+  shift 3  # Remaining args are flags for src_tree.py
+
+  local paths=$work_dir/tasks/$task.txt
 
   case $task in
     image)
       # micro_syntax doesn't read images
-      src-tree-py write-image-pages "$out_dir" "$@" < $work
+      src-tree-py write-image-pages "$out_dir" "$@" < $paths
       ;;
     micro-syntax-*)
       local lang=${task#micro-syntax-}
       xargs -d $'\n' --no-run-if-empty -- \
-        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w < $work \
+        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w < $paths \
         | src-tree-py write-file-pages $work_dir/plan.tsv "$out_dir" "$@"
       ;;
     *)
@@ -95,30 +100,26 @@ _task() {
 }
 
 _run-task() {
-  ### Run one work list; xargs -P runs many at once
+  ### Run one task; xargs -P runs many at once
   #
   # Each task writes its own counts and log, so the output of parallel
   # processes doesn't interleave.  It prints one line when it's done.
 
-  local work=$1  # e.g. work/micro-syntax-py.txt
-  local work_dir=$2
-  local repo_dir=$3
-  local out_dir=$4
+  local task=$1  # e.g. micro-syntax-py
+  local in_dir=$2
+  local out_dir=$3
+  local work_dir=$4
   shift 4  # Remaining args are flags for src_tree.py
-
-  local task
-  task=$(basename $work .txt)  # micro-syntax-py
 
   local counts=$work_dir/counts/$task.tsv
   local log=$work_dir/logs/$task.log
 
-  # micro_syntax and src_tree.py read paths relative to the repo
-  cd "$repo_dir"
+  # micro_syntax and src_tree.py read paths relative to the input dir
+  cd "$in_dir"
 
   # A subshell, so we print the line below even if it calls die
-  if ( _task $task $work $work_dir "$out_dir" "$@" ) \
-    > $counts 2> $log; then
-    echo "$task: $(wc -l < $work) files, log in $log" >&2
+  if ( _task $task "$out_dir" $work_dir "$@" ) > $counts 2> $log; then
+    echo "$task: $(wc -l < $work_dir/tasks/$task.txt) files, log in $log" >&2
   else
     echo "$task: FAILED, see $log" >&2
     return 1
@@ -126,30 +127,37 @@ _run-task() {
 }
 
 all-html-to-files() {
-  ### Plan, then write the page of each file, one process per work list
-  local out_dir=$1  # absolute paths, since the tasks run in the repo
-  local work_dir=$2  # has manifest.txt
-  local repo_dir=$3
+  ### Plan, then write the page of each file, with a process for each task
+
+  # Absolute paths, since the tasks cd to in_dir
+  local in_dir=$1  # the tree of files
+  local out_dir=$2  # the HTML tree
+  local work_dir=$3  # has manifest.txt, and gets the other files we write
   shift 3
   # Remaining args are flags for src_tree.py, like --root-name
   #
   # Writes $work_dir/plan.tsv and $work_dir/counts.tsv
 
-  rm -r -f $work_dir/{work,counts,logs}
-  mkdir -p $work_dir/{work,counts,logs}
+  rm -r -f $work_dir/{tasks,counts,logs}
+  mkdir -p $work_dir/{tasks,counts,logs}
 
   # plan.tsv has the action for each file, so every page can be written with
-  # the whole tree.  work/TASK.txt has the paths for each task.
-  ( cd "$repo_dir" && plan-py $work_dir < $work_dir/manifest.txt )
+  # the whole tree.  tasks/TASK.txt has the paths for each task.
+  ( cd "$in_dir" && plan-py $work_dir < $work_dir/manifest.txt )
 
-  local -a works=( $work_dir/work/*.txt )
+  local -a tasks=()
+  local path
+  for path in $work_dir/tasks/*.txt; do
+    tasks+=( $(basename $path .txt) )
+  done
+
   local num_jobs=${NUM_JOBS:-$(nproc)}
-  log "=== ${#works[@]} tasks, $num_jobs at a time ==="
+  log "=== ${#tasks[@]} tasks, $num_jobs at a time ==="
 
-  printf '%s\n' "${works[@]}" \
+  printf '%s\n' "${tasks[@]}" \
     | xargs -d $'\n' -P $num_jobs -I {} -- \
       $REPO_ROOT/hufs/src-tree.sh \
-        _run-task {} $work_dir "$repo_dir" "$out_dir" "$@"
+        _run-task {} "$in_dir" "$out_dir" $work_dir "$@"
 
   # The tasks in a fixed order, so counts.tsv is the same every time
   { src-tree-py print-counts-header
@@ -187,7 +195,7 @@ highlight-oils() {
   # Disable until moreutils is in our Soil CI images
   # check-is-utf8 $BASE_DIR/manifest.txt
 
-  time all-html-to-files $REPO_ROOT/$www_dir $REPO_ROOT/$BASE_DIR $REPO_ROOT
+  time all-html-to-files $REPO_ROOT $REPO_ROOT/$www_dir $REPO_ROOT/$BASE_DIR
 
   # Now write index.html dir listings
   log "Writing dir pages to $www_dir"
@@ -301,7 +309,7 @@ highlight-other-tree() {
     --convert-pipe-tables
   )
 
-  all-html-to-files "$out_dir" $work_dir "$repo_dir" "${flags[@]}"
+  all-html-to-files "$repo_dir" "$out_dir" $work_dir "${flags[@]}"
 
   # src_tree.py reads READMEs relative to the repo
   pushd "$repo_dir" > /dev/null

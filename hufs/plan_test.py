@@ -35,7 +35,7 @@ class PlanTest(unittest.TestCase):
         ]:
             self.assertEqual(expected, plan.Lang(path), path)
 
-    def testWorkLists(self):
+    def testTaskLists(self):
         rows = [
             ['a.py', '10', 'highlight', 'py'],
             ['b.png', '20', 'image', '-'],
@@ -44,7 +44,7 @@ class PlanTest(unittest.TestCase):
         ]
         tmp = tempfile.mkdtemp()
         try:
-            counts = plan.WriteWorkLists(rows, tmp)
+            counts = plan.WriteTaskLists(rows, tmp)
             names = sorted(os.listdir(tmp))
             with open(os.path.join(tmp, 'micro-syntax-py.txt')) as f:
                 py_paths = f.read()

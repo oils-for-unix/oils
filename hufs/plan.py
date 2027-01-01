@@ -11,8 +11,8 @@ Reads a manifest of paths, relative to the current dir, and writes:
     WORK_DIR/plan.tsv         PLAN_TSV_HEADER: the action and language of each
                               file, so every page can be written with the
                               whole tree
-    WORK_DIR/work/TASK.txt    the paths for each task, one per line, which
-                              src-tree.sh runs in parallel
+    WORK_DIR/tasks/TASK.txt   the paths for each task, one per line.
+                              src-tree.sh runs each task in its own process
 """
 from __future__ import print_function
 
@@ -139,7 +139,7 @@ def WritePlanTsv(rows, out_f):
 
 def TaskName(action, lang):
     # type: (str, str) -> str
-    """Which work list a file goes on.
+    """Which task a file goes in.
 
     Every file but an image goes through micro_syntax, which counts its lines.
     """
@@ -148,9 +148,9 @@ def TaskName(action, lang):
     return 'micro-syntax-%s' % lang
 
 
-def WriteWorkLists(rows, work_dir):
+def WriteTaskLists(rows, list_dir):
     # type: (List[List[str]], str) -> Dict[str, int]
-    """Write work_dir/TASK.txt for each task, and return the number of paths
+    """Write list_dir/TASK.txt for each task, and return the number of paths
     in each."""
     paths = {}  # type: Dict[str, List[str]]
     for path, _, action, lang in rows:
@@ -158,7 +158,7 @@ def WriteWorkLists(rows, work_dir):
 
     counts = {}  # type: Dict[str, int]
     for task in sorted(paths):
-        with open(os.path.join(work_dir, task + '.txt'), 'w') as f:
+        with open(os.path.join(list_dir, task + '.txt'), 'w') as f:
             for path in paths[task]:
                 print(path, file=f)
         counts[task] = len(paths[task])
@@ -173,10 +173,10 @@ def main(argv):
     with open(os.path.join(work_dir, 'plan.tsv'), 'w') as f:
         WritePlanTsv(rows, f)
 
-    list_dir = os.path.join(work_dir, 'work')
+    list_dir = os.path.join(work_dir, 'tasks')
     if not os.path.isdir(list_dir):
         os.makedirs(list_dir)
-    counts = WriteWorkLists(rows, list_dir)
+    counts = WriteTaskLists(rows, list_dir)
 
     print('plan.py: %d files -> %s/plan.tsv' % (len(rows), work_dir),
           file=sys.stderr)
