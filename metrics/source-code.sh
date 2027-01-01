@@ -425,8 +425,11 @@ _overview() {
     'For the Python App Bundle.' \
     "$@"
 
-  ls doctools/*.py doctools/*.{h,cc} | filter-py | $count \
+  ls doctools/*.py | filter-py | $count \
     'Doc Tools' '' "$@"
+
+  ls hufs/*.py hufs/*.{h,cc} | filter-py | $count \
+    'HUFS' 'Source tree browser, and micro-syntax' "$@"
 
   ls web/*.js web/*/*.{js,py} | $count \
     'Web' '' "$@"

@@ -157,13 +157,13 @@ assert-mycpp() {
 
 check-doctools() {
   local -a files
-  for path in doctools/*.py; do
+  for path in doctools/*.py hufs/*.py; do
     case $path in
-      doctools/*_test.py) continue ;;
+      */*_test.py) continue ;;
     esac
     files+=( $path )
   done
-  files+=( hufs/*.py data_lang/htm8.py data_lang/htm8_util.py )
+  files+=( data_lang/htm8.py data_lang/htm8_util.py )
 
   local -a flags=( --py2 --no-strict-optional --strict --follow-imports=silent )
 

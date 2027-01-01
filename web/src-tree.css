@@ -1,4 +1,4 @@
-/* Style for doctools/{src_tree,micro_syntax}
+/* Style for hufs/{src_tree,micro_syntax}
  *
  * This file styles dir and file listings, while src-tree-md.css styles
  * rendered markdown.
@@ -27,7 +27,7 @@
 
  * Page structure:
  *
- *   body                        PAGE_T in doctools/src_tree.py
+ *   body                        PAGE_T in hufs/src_tree.py
  *     .top-bar                   the breadcrumb, then links on the right
  *     details.outline-top       FILE_BODY_T: narrow screens only, the Outline
  *                               above the code, collapsed

@@ -10,7 +10,7 @@ import shutil
 import tempfile
 import unittest
 
-from doctools import src_tree  # module under test
+from hufs import src_tree  # module under test
 
 
 def _Tsv(rows):

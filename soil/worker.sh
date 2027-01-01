@@ -338,8 +338,8 @@ cpp-unit         test/cpp-unit.sh soil-run             _test/-wwz-index
 osh-usage        test/osh-usage.sh soil-run            -
 headless         client/run.sh soil-run-cpp            -
 asan             test/asan.sh soil-run                 -
-micro-syntax     doctools/micro-syntax.sh soil-run     -
-src-tree         doctools/src-tree.sh soil-run         _tmp/src-tree-www/index.html
+micro-syntax     hufs/micro-syntax.sh soil-run         -
+src-tree         hufs/src-tree.sh soil-run             _tmp/src-tree-www/index.html
 line-counts      metrics/source-code.sh write-reports  _tmp/metrics/line-counts/-wwz-index
 preprocessed     metrics/source-code.sh preprocessed   _tmp/metrics/preprocessed/-wwz-index
 mycpp-examples   mycpp/TEST.sh soil-run                _test/-wwz-index

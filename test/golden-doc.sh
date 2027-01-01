@@ -66,7 +66,7 @@ markdown-tree() {
   build/doc.sh oils-ref
 
   rm -r -f $SRC_TREE_DIR
-  doctools/src-tree.sh soil-run
+  hufs/src-tree.sh soil-run
 }
 
 build() {

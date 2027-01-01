@@ -21,7 +21,7 @@ before sending changes.
 ## Conventions
 
 - **Shell scripts are task files.**  Most entry points are `dir/script.sh <function> [args]`,
-  e.g. `doctools/src-tree.sh soil-run`.  Read the script to find its functions.
+  e.g. `hufs/src-tree.sh soil-run`.  Read the script to find its functions.
   `soil-run` is conventionally the function CI runs.
 - **CI task list:** `soil/worker.sh` lists every CI task as
   `name  command  output-path`.  Use it to find how something is built or tested.

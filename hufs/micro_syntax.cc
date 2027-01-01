@@ -1,6 +1,6 @@
 // Micro Syntax
 //
-// See doctools/micro-syntax.md
+// See hufs/micro-syntax.md
 
 #include "micro_syntax.h"  // requires -I $BASE_DIR
 

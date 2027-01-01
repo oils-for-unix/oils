@@ -421,7 +421,7 @@ all-parallel() {
 }
 
 src-tree-py() {
-  PYTHONPATH='.:vendor/' doctools/src_tree.py "$@"
+  PYTHONPATH='.:vendor/' hufs/src_tree.py "$@"
 }
 
 all-tests-to-html() {

@@ -533,7 +533,7 @@ metrics() {
   line-counts $PWD/$out/line-counts
 
   # For another .wwz file
-  doctools/src-tree.sh soil-run
+  hufs/src-tree.sh soil-run
 
   metrics/bytecode.sh run-for-release
   metrics/native-code.sh run-for-release

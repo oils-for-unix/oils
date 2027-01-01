@@ -13,7 +13,7 @@ A minimal, TYPED language that compiles to the mycpp runtime.
   - So that we can generate precise type errors that point back to Python source code
   - File, Line, Column 
   - We will probably split files into spans/Tokens like
-    `doctools/micro-syntax.md`.  And then the tree can refer to this linear
+    `hufs/micro-syntax.md`.  And then the tree can refer to this linear
     list.
 
 ## Goals

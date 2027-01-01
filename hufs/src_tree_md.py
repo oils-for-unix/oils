@@ -23,13 +23,13 @@ from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 from doctools import cmark
 from doctools import pipe_table_compat
 from doctools import split_doc
-from doctools import src_outline
+from hufs import src_outline
 from doctools import util
 from doctools.util import log
 from vendor import jsontemplate
 
 if TYPE_CHECKING:
-    from doctools.src_tree import DirNode
+    from hufs.src_tree import DirNode
 
 T = jsontemplate.Template  # type: Any
 

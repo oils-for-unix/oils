@@ -19,7 +19,7 @@ def ParseFrontMatter(f):
 
     The caller has already read the opening ---.  This is a subset of YAML
     "front matter", used in blog posts and doc/ref/*.md.  It's also used by
-    doctools/src_tree.py.
+    hufs/src_tree.py.
     """
     pairs = []  # type: List[Tuple[str, str]]
     while True:

@@ -3,7 +3,7 @@
 # Lexing / Parsing experiment
 #
 # Usage:
-#   doctools/micro-syntax.sh <function name>
+#   hufs/micro-syntax.sh <function name>
 
 # TODO:
 # - Rename to micro-syntax, from micro-grammars and uchex?
@@ -63,11 +63,11 @@ build() {
 
   mkdir -p $BASE_DIR
 
-  local cc=doctools/micro_syntax.cc
+  local cc=hufs/micro_syntax.cc
   local h=$BASE_DIR/micro_syntax.h
   local bin=$BASE_DIR/micro_syntax
 
-  my-re2c doctools/micro_syntax.re2c.h $h
+  my-re2c hufs/micro_syntax.re2c.h $h
 
   # Note: with cc, you need gnu99 instead of c99 for fdopen() and getline()
 
@@ -89,13 +89,13 @@ cc-test() {
 
   mkdir -p $BASE_DIR
 
-  local cc=doctools/micro_syntax_test.cc
+  local cc=hufs/micro_syntax_test.cc
   local h=$BASE_DIR/micro_syntax.h
   local bin=$BASE_DIR/micro_syntax_test
 
-  my-re2c doctools/micro_syntax.re2c.h $h
+  my-re2c hufs/micro_syntax.re2c.h $h
 
-  # -I . for vendor/greatest.h, and the test includes doctools/micro_syntax.cc
+  # -I . for vendor/greatest.h, and the test includes hufs/micro_syntax.cc
   set -o xtrace
   g++ -std=c++11 -Wall -I $BASE_DIR -I . -O0 -fsanitize=address \
     -o $bin $cc
@@ -361,14 +361,14 @@ run-tests() {
 
 cpp-self() {
   build
-  cat doctools/micro_syntax.{re2c.h,cc} | $BASE_DIR/micro_syntax -l cpp  | less -r
+  cat hufs/micro_syntax.{re2c.h,cc} | $BASE_DIR/micro_syntax -l cpp  | less -r
 }
 
 sh-self() {
   build
-  #$BASE_DIR/micro_syntax -l shell < doctools/micro_syntax.sh | less -r
+  #$BASE_DIR/micro_syntax -l shell < hufs/micro_syntax.sh | less -r
 
-  $BASE_DIR/micro_syntax -l shell doctools/micro-syntax.sh
+  $BASE_DIR/micro_syntax -l shell hufs/micro-syntax.sh
 }
 
 lexer-def() {
@@ -392,7 +392,7 @@ mycpp-runtime() {
 }
 
 count() {
-  wc -l doctools/micro_syntax* 
+  wc -l hufs/micro_syntax* 
   echo
   wc -l $BASE_DIR/*.h
   echo

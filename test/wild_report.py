@@ -491,7 +491,7 @@ def MakeNav(rel_path, root_name='WILD', offset=0):
     # type: (str, str, int) -> List[Dict[str, Any]]
     """
   Args:
-    offset: for doctools/src_tree.py to render files
+    offset: for hufs/src_tree.py to render files
   """
     assert not rel_path.startswith('/'), rel_path
     assert not rel_path.endswith('/'), rel_path

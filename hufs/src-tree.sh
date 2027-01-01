@@ -3,7 +3,7 @@
 # Source code -> HTML tree
 #
 # Usage:
-#   doctools/src-tree.sh <function name>
+#   hufs/src-tree.sh <function name>
 
 set -o nounset
 set -o pipefail
@@ -17,7 +17,7 @@ source build/dev-shell.sh  # python2
 
 src-tree-py() {
   # Absolute paths, since highlight-other-tree runs this in another repo
-  PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/doctools/src_tree.py "$@"
+  PYTHONPATH="$REPO_ROOT:$REPO_ROOT/vendor/" $REPO_ROOT/hufs/src_tree.py "$@"
 }
 
 install-deps() {
@@ -189,7 +189,7 @@ highlight-oils() {
   local variant=opt
   #local variant=asan
 
-  doctools/micro-syntax.sh build $variant
+  hufs/micro-syntax.sh build $variant
   echo
 
   local www_dir=_tmp/src-tree-www
@@ -239,8 +239,8 @@ publish-oils() {
   ### Copy the tree from highlight-oils to a dir, in the same layout as a release
   #
   # Example:
-  #   doctools/src-tree.sh highlight-oils
-  #   doctools/src-tree.sh publish-oils  # to ~/www/private/oils
+  #   hufs/src-tree.sh highlight-oils
+  #   hufs/src-tree.sh publish-oils  # to ~/www/private/oils
   #
   # Pages link to CSS in ../../web, relative to the root of the tree, so the
   # tree goes in pub/src-tree.wwz, and the CSS in web/
@@ -291,13 +291,13 @@ highlight-other-tree() {
   ### Write an HTML tree for any git repo, as a plain dir with its own CSS
   #
   # Example:
-  #   doctools/src-tree.sh highlight-other-tree ~/scratch/shxa-admin ~/www/private/shxa-admin
+  #   hufs/src-tree.sh highlight-other-tree ~/scratch/shxa-admin ~/www/private/shxa-admin
 
   local repo_dir=$1
   local out_dir=$2
   local root_name=${3:-$(basename "$repo_dir")}
 
-  doctools/micro-syntax.sh build opt
+  hufs/micro-syntax.sh build opt
   echo
 
   mkdir -p "$out_dir"
@@ -371,7 +371,7 @@ micro-bench() {
 
   local variant=opt
   #local variant=asan
-  doctools/micro-syntax.sh build $variant
+  hufs/micro-syntax.sh build $variant
 
   local lang=cpp
 

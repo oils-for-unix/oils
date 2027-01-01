@@ -1,4 +1,4 @@
-// The _index_details.html pages of doctools/src_tree.py have tables of dirs
+// The _index_details.html pages of hufs/src_tree.py have tables of dirs
 // and files that you can sort, by clicking a heading.
 //
 // Depends on ajax.js and table/table-sort.js.  The sort order is in the URL,

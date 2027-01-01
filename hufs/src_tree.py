@@ -18,9 +18,9 @@ import sys
 from typing import Any, Dict, IO, Iterator, List, Optional, Tuple
 
 from doctools.util import log
-from doctools import src_outline
+from hufs import src_outline
 from doctools import util
-from doctools import src_tree_md
+from hufs import src_tree_md
 from doctools import html_head
 from hufs import templates
 from test import wild_report

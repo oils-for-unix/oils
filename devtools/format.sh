@@ -55,7 +55,7 @@ yapf-known() {
   ### yapf some files that have been normalized
 
   time yapf-files \
-    {asdl,asdl/examples,benchmarks,build,builtin,core,data_lang,display,doctools,frontend,mycpp,mycpp/examples,osh,pea,spec/*,test,win32,yaks,ysh}/*.py \
+    {asdl,asdl/examples,benchmarks,build,builtin,core,data_lang,display,doctools,frontend,hufs,mycpp,mycpp/examples,osh,pea,spec/*,test,win32,yaks,ysh}/*.py \
     */NINJA_subgraph.py
 }
 
@@ -105,7 +105,7 @@ readonly -a CPP_FILES=(
   mycpp/*.{cc,h} 
   mycpp/demo/*.{cc,h}
   demo/*.c
-  doctools/*.{h,cc}
+  hufs/*.{h,cc}
   yaks/*.h
 
   # Could add pyext, but they have sort of a Python style
