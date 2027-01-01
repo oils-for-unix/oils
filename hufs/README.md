@@ -12,6 +12,8 @@ Features:
 - Code Outlines for certain files
 - Markdown rendering and Markdown outlines (TOC)
 
-## Micro Syntax
+## Design
+
+### Requirements / Constraints
 
 
