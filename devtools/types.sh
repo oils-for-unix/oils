@@ -163,7 +163,7 @@ check-doctools() {
     esac
     files+=( $path )
   done
-  files+=( data_lang/htm8.py data_lang/htm8_util.py )
+  files+=( hufs/*.py data_lang/htm8.py data_lang/htm8_util.py )
 
   local -a flags=( --py2 --no-strict-optional --strict --follow-imports=silent )
 
