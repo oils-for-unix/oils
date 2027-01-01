@@ -6,8 +6,7 @@ hufs testdata
   - PNG: grok-md-quoting.png, in honor of LLMs having problems with quoting,
     just like people:
     <https://lobste.rs/s/jyoe2x/string_operations_are_evil_2025#c_gu0ycg>
-  - PNG: oils.png, from hufs/testdata/run.sh gen-small-png
-  - large PNG: hufs/testdata/run.sh gen-large-png: large-oils.png
+  - large PNG: hufs/testdata/run.sh gen-large-png: large.png
   - JPG: missing
 - small binary file: small-bin.mystery
 - large binary file

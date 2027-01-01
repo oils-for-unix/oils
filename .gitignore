@@ -68,4 +68,4 @@ package.json
 node_modules/
 
 hufs/testdata/large-bin.mystery
-hufs/testdata/large-oils.png
+hufs/testdata/large.png
