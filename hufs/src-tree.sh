@@ -69,12 +69,10 @@ sorted-files() {
 
 readonly BASE_DIR=_tmp/src-tree
 
-readonly BATCH_SIZE=500  # files in each chunk of a work list
-
-_chunk-task() {
-  ### Write the pages for the paths in one chunk.  stdout: rows of counts.tsv
+_task() {
+  ### Write the pages for the paths in a work list.  stdout: rows of counts.tsv
   local task=$1
-  local chunk=$2
+  local work=$2
   local work_dir=$3
   local out_dir=$4
   shift 4  # Remaining args are flags for src_tree.py
@@ -82,12 +80,12 @@ _chunk-task() {
   case $task in
     image)
       # micro_syntax doesn't read images
-      src-tree-py write-image-pages "$out_dir" "$@" < $chunk
+      src-tree-py write-image-pages "$out_dir" "$@" < $work
       ;;
     micro-syntax-*)
       local lang=${task#micro-syntax-}
       xargs -d $'\n' --no-run-if-empty -- \
-        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w < $chunk \
+        $REPO_ROOT/_tmp/micro-syntax/micro_syntax -l $lang -w < $work \
         | src-tree-py write-file-pages $work_dir/plan.tsv "$out_dir" "$@"
       ;;
     *)
@@ -96,41 +94,40 @@ _chunk-task() {
   esac
 }
 
-_run-chunk() {
-  ### Run one chunk of a work list; xargs -P runs many at once
+_run-task() {
+  ### Run one work list; xargs -P runs many at once
   #
-  # Each chunk writes its own counts and log, so the output of parallel
+  # Each task writes its own counts and log, so the output of parallel
   # processes doesn't interleave.  It prints one line when it's done.
 
-  local chunk=$1  # e.g. chunks/micro-syntax-py.0003.txt
+  local work=$1  # e.g. work/micro-syntax-py.txt
   local work_dir=$2
   local repo_dir=$3
   local out_dir=$4
   shift 4  # Remaining args are flags for src_tree.py
 
-  local name
-  name=$(basename $chunk .txt)  # micro-syntax-py.0003
-  local task=${name%.*}  # micro-syntax-py
+  local task
+  task=$(basename $work .txt)  # micro-syntax-py
 
-  local counts=$work_dir/counts/$name.tsv
-  local log=$work_dir/logs/$name.log
+  local counts=$work_dir/counts/$task.tsv
+  local log=$work_dir/logs/$task.log
 
   # micro_syntax and src_tree.py read paths relative to the repo
   cd "$repo_dir"
 
   # A subshell, so we print the line below even if it calls die
-  if ( _chunk-task $task $chunk $work_dir "$out_dir" "$@" ) \
+  if ( _task $task $work $work_dir "$out_dir" "$@" ) \
     > $counts 2> $log; then
-    echo "$name: $(wc -l < $chunk) files, log in $log" >&2
+    echo "$task: $(wc -l < $work) files, log in $log" >&2
   else
-    echo "$name: FAILED, see $log" >&2
+    echo "$task: FAILED, see $log" >&2
     return 1
   fi
 }
 
 all-html-to-files() {
-  ### Plan, then write the page of each file, in parallel
-  local out_dir=$1  # absolute paths, since the chunks run in the repo
+  ### Plan, then write the page of each file, one process per work list
+  local out_dir=$1  # absolute paths, since the tasks run in the repo
   local work_dir=$2  # has manifest.txt
   local repo_dir=$3
   shift 3
@@ -138,31 +135,23 @@ all-html-to-files() {
   #
   # Writes $work_dir/plan.tsv and $work_dir/counts.tsv
 
-  rm -r -f $work_dir/{work,chunks,counts,logs}
-  mkdir -p $work_dir/{work,chunks,counts,logs}
+  rm -r -f $work_dir/{work,counts,logs}
+  mkdir -p $work_dir/{work,counts,logs}
 
   # plan.tsv has the action for each file, so every page can be written with
   # the whole tree.  work/TASK.txt has the paths for each task.
   ( cd "$repo_dir" && plan-py $work_dir < $work_dir/manifest.txt )
 
-  # Split each work list into chunks, to run in parallel
-  local work task
-  for work in $work_dir/work/*.txt; do
-    task=$(basename $work .txt)
-    split --lines $BATCH_SIZE --numeric-suffixes --suffix-length 4 \
-      --additional-suffix .txt $work $work_dir/chunks/$task.
-  done
-
-  local -a chunks=( $work_dir/chunks/*.txt )
+  local -a works=( $work_dir/work/*.txt )
   local num_jobs=${NUM_JOBS:-$(nproc)}
-  log "=== ${#chunks[@]} chunks, $num_jobs at a time ==="
+  log "=== ${#works[@]} tasks, $num_jobs at a time ==="
 
-  printf '%s\n' "${chunks[@]}" \
+  printf '%s\n' "${works[@]}" \
     | xargs -d $'\n' -P $num_jobs -I {} -- \
       $REPO_ROOT/hufs/src-tree.sh \
-        _run-chunk {} $work_dir "$repo_dir" "$out_dir" "$@"
+        _run-task {} $work_dir "$repo_dir" "$out_dir" "$@"
 
-  # The chunks in a fixed order, so counts.tsv is the same every time
+  # The tasks in a fixed order, so counts.tsv is the same every time
   { src-tree-py print-counts-header
     cat $work_dir/counts/*.tsv
   } > $work_dir/counts.tsv
@@ -288,7 +277,7 @@ highlight-other-tree() {
   local out_dir=$2
   local root_name=${3:-$(basename "$repo_dir")}
 
-  repo_dir=$(cd "$repo_dir" && pwd)  # absolute, since the chunks cd to it
+  repo_dir=$(cd "$repo_dir" && pwd)  # absolute, since the tasks cd to it
 
   hufs/micro-syntax.sh build opt
   echo
